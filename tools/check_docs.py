@@ -69,10 +69,10 @@ def main() -> int:
     if len(adrs) < 3:
         errors.append(f"docs/adr: expected >= 3 ADRs, found {len(adrs)}")
     for adr in adrs:
-        head = adr.read_text(encoding="utf-8", errors="replace")[:400]
-        for marker in ("Status", "Context", "Decision"):
-            if marker not in head:
-                warnings.append(f"{adr.name}: missing '{marker}' near top")
+        text = adr.read_text(encoding="utf-8", errors="replace")
+        for marker in ("Status", "Context", "Decision", "Consequences"):
+            if marker not in text:
+                warnings.append(f"{adr.name}: missing '{marker}' section")
 
     for warning in warnings:
         print(f"WARN  {warning}")

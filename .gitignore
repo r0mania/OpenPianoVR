@@ -1,0 +1,43 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+*.translation
+
+# Godot-specific ignores
+.import/
+export.cfg
+export_credentials.cfg
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
+
+# Local tooling / build outputs
+/build/
+/dist/
+/tmp/
+*.tmp
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local secrets and device data
+*.keystore
+*.jks
+.env
+local.properties

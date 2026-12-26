@@ -1,0 +1,340 @@
+# Core Contracts — OpenPianoVR
+
+| Field | Value |
+|---|---|
+| Status | Baseline (Phase 0/1); code-verified by 91 tests |
+| Date | 2026-12-26 |
+| Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
+| Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
+
+All code references are under `src/core/`, `src/platform/`, `src/spatial/`, `src/app/`.
+
+## 1. Global conventions
+
+- **Units:** metres, seconds/microseconds as named, Hertz, MIDI pitch 0–127.
+- **Timestamps:** monotonic microseconds (`Time.get_ticks_usec()` domain). Gameplay/song
+  timestamps are relative to song start (`ticks − _song_start_us`). Engines never read the
+  clock; callers pass `now_us`/timestamps explicitly.
+- **Piano-local space:** origin = keyboard centre, white-key top surface at front edge;
+  +X right (higher pitch), +Y up, +Z towards player; keys occupy z ∈ [−white_depth, 0].
+- **World space:** XR reference-space origin (LOCAL_FLOOR requested). Conversion via
+  `PianoWorldAnchor.piano_to_world()` / `world_to_piano()`.
+- **Determinism:** same inputs → same outputs/timestamps; no randomness or wall-clock use in
+  core engines.
+
+## 2. Enumerations (`OPVRTypes`)
+
+| Enum | Values |
+|---|---|
+| `HandId` | UNKNOWN=0, LEFT=1, RIGHT=2 |
+| `FingerId` | UNKNOWN=0, THUMB=1, INDEX=2, MIDDLE=3, RING=4, LITTLE=5 |
+| `DetectionSource` | UNKNOWN=0, MIDI=1, HAND_CONTACT=2, VISUAL_KEY=3, AUDIO=4, VIRTUAL_KEY=5 |
+| `DetectionStatus` | INVALID=0, UNCERTAIN=1, ESTIMATED=2, CONFIRMED=3 |
+| `NoteEventType` | NOTE_ON=1, NOTE_OFF=2, FINGER_ASSIGNED=3, SUSTAIN_ON=4, SUSTAIN_OFF=5, CONTROL_CHANGE=6, PITCH_BEND=7 |
+| `JudgementGrade` | NONE=0, PERFECT=1, GREAT=2, GOOD=3, MISS=4 |
+| `FingerMatch` | NOT_REQUIRED=0, CORRECT=1, WRONG=2, UNKNOWN=3 |
+| `SoundMode` | VIRTUAL_PIANO=1, PHYSICAL_PIANO=2, HYBRID=3 |
+| `FingeringMode` | FREE=1, GUIDANCE=2 |
+| `PlayEnvironment` | MR_PHYSICAL=1, VR_VIRTUAL=2, HYBRID_VR=3 |
+| `Transport` | UNKNOWN=0, USB=1, BLUETOOTH_LE=2, VIRTUAL=3, DESKTOP=4 |
+
+Naming helpers: `OPVRTypes.finger_label(hand_id, finger_id)` → `"RightHand + Finger3"`;
+`hand_name`, `finger_name`, `source_name`, `status_name`, `event_type_name`, `grade_name`,
+`finger_match_name`, `transport_name`; `is_black_key(midi)`, `is_white_key(midi)`,
+`midi_to_hz(midi)`.
+
+## 3. Hand contracts
+
+### 3.1 `NormalizedHand` (`domain/normalized_hand.gd`)
+
+Fields: `hand_id: int`, `timestamp_us: int`, `tracked: bool`, `confidence: float`,
+`confidence_available: bool`, `joints: PackedVector3Array[26]`,
+`joint_valid: PackedByteArray[26]`, `space_id: String = "piano_local"`.
+
+Joint indices (OpenXR `XR_EXT_hand_tracking` order):
+
+| Index | Joint | Index | Joint |
+|---|---|---|---|
+| 0 | PALM | 1 | WRIST |
+| 2–5 | THUMB: metacarpal, proximal, distal, tip | 6–10 | INDEX: metacarpal, proximal, intermediate, distal, tip |
+| 11–15 | MIDDLE (same 5-joint layout) | 16–20 | RING (same) |
+| 21–25 | LITTLE (same) | | |
+
+Helpers: `fingertip_index(finger_id)` (5/10/15/20/25), `finger_joint_indices(finger_id)`,
+`is_joint_valid(i)`, `set_joint(i, pos, valid)`, `get_joint(i)`, `is_fingertip_valid(f)`,
+`get_fingertip(f)`, `set_fingertip(f, tip_pos, approach_dir=UP)` (tests/simulator),
+`get_finger_direction(f)` (penultimate joint → tip), `get_finger_flexion_deg(f)` (sum of chain
+bend angles), `get_fingertips()`, `duplicate_hand()`.
+
+**Provider obligations (native providers, future):**
+- Convert tracking-space joint poses into piano-local metres before recognition.
+- Populate per-joint validity; mark `tracked = false` when the hand is unavailable.
+- Confidence: OpenXR provides no scalar confidence; providers derive it in 0..1 from valid
+  joint coverage, radius/motion sanity and optional vendor aim/pinch flags, set
+  `confidence_available = true`, and document their derivation. Contact recognition treats
+  `confidence < 0.20` or invalid tracking as unreliable.
+
+### 3.2 `HandFrame` (`domain/hand_frame.gd`)
+
+`timestamp_us`, `hands: Array[NormalizedHand]` (≤1 left, ≤1 right). Methods: `get_hand`,
+`get_tracked_hand`, `set_hand` (replaces same hand id), `get_tracked_hands`, `is_empty`.
+
+### 3.3 Hand tracking provider contract (planned native adapter)
+
+```
+HandTrackingProvider (RefCounted, future)
+  get_provider_name() -> String
+  is_available() -> bool
+  set_world_to_piano(transform: Transform3D) -> void
+  poll(timestamp_us: int) -> HandFrame      # piano-local hands, explicit timestamp
+  get_tracking_lost_hand_ids() -> Array[int]
+```
+
+The desktop simulator in `Main._step_hand_simulation()` satisfies the same output contract
+without implementing the class. Native provider must not leak `XRNode3D`/vendor classes into
+recognition.
+
+## 4. Calibration contracts
+
+### 4.1 `PianoProfile` (`domain/piano_profile.gd`)
+
+Resource fields with defaults: `schema_version=1`, `id`, `display_name="Standard 88-key
+piano"`, `low_midi=21`, `high_midi=108`, `white_key_width_m=0.0235`, `white_key_depth_m=0.150`,
+`black_key_width_m=0.0137`, `black_key_depth_m=0.095`, `black_key_height_m=0.012`,
+`black_key_offsets=[-0.10, 0.10, -0.13, 0.0, 0.13]` (C#,D#,F#,G#,A# fractions of white width),
+`anchor_position_m=(0,0.78,-0.50)`, `anchor_rotation_deg=(0,0,0)`. Methods: `key_count()`,
+`duplicate_profile()`, `to_dict()`, `from_dict(dict)` (missing → defaults), `for_range(name,
+low, high)`.
+
+### 4.2 `KeyGeometry` (`domain/key_geometry.gd`)
+
+`midi_note`, `is_black`, `white_index`, `order_index`, `x_min`, `x_max`, `z_min`, `z_max`,
+`top_y`; methods `center_x/z`, `width/depth`, `top_center()`, `contains_x/xz`,
+`get_aabb()`, `clearance_of(point)` (= point.y − top_y), `horizontal_distance_xz(x,z)`.
+
+### 4.3 `PianoCalibrationEngine` (`calibration/piano_calibration_engine.gd`) — all static
+
+- `validate(profile) -> PackedStringArray` (empty = valid). Rules: schema 1; MIDI 21..108;
+  low ≤ high; 1..88 keys; both endpoints white; positive dimensions; black width < white
+  width; black depth < white depth; height ≥ 0; exactly 5 offsets in −0.5..0.5.
+- `is_valid(profile) -> bool`, `count_white_keys(low, high)`, `count_black_keys(low, high)`,
+  `total_width_m(profile)`.
+- `build_layout(profile) -> Array[KeyGeometry]` (empty if invalid); ascending MIDI = left to
+  right; white keys contiguous from −total_width/2; black keys centred on boundary between
+  neighbouring whites + offset, clamped within the two adjacent white keys; black z range
+  [−white_depth, −white_depth+black_depth].
+- `find_key_at(layout, x, z) -> KeyGeometry` (black footprint first in back zone; white by
+  X; z outside [−white_depth, 0] → null); `find_key_by_midi(layout, midi)`;
+  `key_index_by_midi(layout, midi)`.
+- `keyboard_transform(profile) -> Transform3D` (Euler YXZ rotation + anchor position),
+  `local_to_world`, `world_to_local`, `clamp_to_keyboard`.
+
+### 4.4 `ProfileStore` (`calibration/profile_store.gd`)
+
+`ProfileStore.new(base_dir = "user://piano_profiles")`; `sanitize_id(raw)` (lowercase,
+`[a-z0-9-_]`, spaces → `-`); `profile_path(id)` → `<dir>/<id>.opvr-piano.json`;
+`save_profile(profile) -> Error` (validates, normalises `profile.id`, refuses invalid with
+`ERR_INVALID_DATA`); `load_profile(id) -> PianoProfile|null`; `list_profile_ids() ->
+PackedStringArray`; `delete_profile(id) -> Error`.
+
+## 5. Detection contract (`domain/note_detection.gd`)
+
+Fields: `event_id` (0 on input; fusion assigns monotonic ids), `correlates_with_id` (earlier
+event this confirms/upgrades/refines), `timestamp_us`, `midi_note`, `velocity` (Note On),
+`event_type`, `source`, `status`, `confidence` (0..1), `hand_id`, `finger_id`,
+`finger_confidence`, `key_index` (layout index or −1), `source_id` (device/camera id),
+`reason`, `corroborating_sources: Array[int]`. Helpers: `is_note_on/is_note_off`,
+`is_confirmed`, `has_finger`, `clone`, `describe`, `to_dict`.
+
+Status semantics:
+
+| Status | Meaning | Typical producer |
+|---|---|---|
+| CONFIRMED | Authoritative or corroborated by ≥2 independent qualifying sources | MIDI engine, fusion upgrades |
+| ESTIMATED | Single non-authoritative source; usable for provisional play, must not be presented as fact | Contact engine, fusion single-source |
+| UNCERTAIN | Degraded/inferred (tracking loss release, low confidence) | Contact engine `tracking_lost`, fusion |
+| INVALID | Rejected; never scored | Consumers/tests |
+
+## 6. Contact recognition contract
+
+`PianoContactRecognitionEngine` (`contact/piano_contact_recognition_engine.gd`):
+
+- Configure: `configure(profile, layout)` (resets state); `is_configured()`; `reset()`.
+- Tunables (defaults): `hover_distance_m=0.060`, `press_enter_distance_m=0.010`,
+  `deep_press_distance_m=0.004`, `press_exit_distance_m=0.022`, `edge_tolerance_m=0.0`,
+  `min_press_speed_mps=0.04`, `min_dwell_us=25000`, `occlusion_grace_us=80000`,
+  `max_dt_us=100000`, `min_tracking_confidence=0.20`, `max_confidence=0.90`,
+  `velocity_smoothing=0.5`.
+- `evaluate(frame: HandFrame, timestamp_us: int) -> Array[NoteDetection]`: call every tick,
+  even with empty frames (advances occlusion timers). Clears `key_index` from layout.
+- Internal state per `(hand_id, finger_id)`: `IDLE`, `APPROACHING`, `PRESSED`, `OCCLUDED`.
+  Queries: `get_active_press_count()` (PRESSED + OCCLUDED), `get_finger_state(hand,
+  finger)`, `get_all_states()`.
+- Event contract:
+  - Note On: `event_type=NOTE_ON`, `source=HAND_CONTACT`, `status=ESTIMATED`,
+    `confidence∈[0.05,0.90]`, `velocity=0`, hand/finger/key_index set, `reason="hand_contact"`.
+  - Note Off: `NOTE_OFF`, `HAND_CONTACT`, finger preserved, correlated timestamps from frame;
+    status `ESTIMATED` reasons `lifted`, `left_key_zone`, `slid_to_other_key`,
+    `released_after_occlusion`; or `UNCERTAIN` confidence 0.15 `tracking_lost`.
+  - No event is ever `CONFIRMED`.
+- Press criteria, hysteresis, slide, occlusion rules: `TECHNICAL_REQUIREMENTS.md` §3.3.
+
+## 7. Sensor fusion contract
+
+`SensorFusionEngine` (`recognition/sensor_fusion_engine.gd`):
+
+Policy fields: `correlation_window_us=120000`, `finger_attach_window_us=180000`,
+`min_non_midi_sources_for_confirmation=2`, `allow_non_midi_confirmation=true`,
+`min_corroboration_confidence=0.30`.
+
+API: `ingest(det) -> Array[NoteDetection]`, `ingest_many(dets) -> Array[NoteDetection]`,
+`reset()`, `get_provisional_count()`, `get_midi_voice_count()`,
+`is_midi_voice_active(note)`, `is_provisional_active(note)`.
+
+| Input | State | Output |
+|---|---|---|
+| MIDI NOTE_ON | provisional same note within ±correlation window | CONFIRMED NOTE_ON, `source=MIDI`, `correlates_with_id=prov.id`, finger copied, `corroborating_sources=[prov sources..., MIDI]`, `reason=midi_confirmed`; provisional absorbed |
+| MIDI NOTE_ON | no correlating provisional | CONFIRMED NOTE_ON, `corroborating_sources=[MIDI]`, finger unknown; stale provisional absorbed |
+| Non-MIDI NOTE_ON | MIDI voice active, finger-less, finger data present, within attach window | `FINGER_ASSIGNED` (`correlates_with_id = voice onset id`, `source = estimator source`, `status=CONFIRMED`, finger data, velocity from voice, `reason=finger_attached_to_midi`); no duplicate note |
+| Non-MIDI NOTE_ON | MIDI voice active otherwise | ignored (empty) |
+| Non-MIDI NOTE_ON | no provisional | NOTE_ON with status capped to ESTIMATED (or UNCERTAIN), `corroborating_sources=[source]`; stored provisional with sources/qualified sources |
+| Non-MIDI NOTE_ON | provisional exists within window, same source | merged finger updates only (FINGER_ASSIGNED if newly learned finger); no duplicate note |
+| Non-MIDI NOTE_ON | provisional exists within window, new source | merged; if qualified sources ≥ policy min and policy allows → CONFIRMED NOTE_ON `correlates_with_id=prev id`, `corroborating_sources=qualified sources`, `confidence=clamp(max input + 0.05, 0, 0.99)`, `reason=non_midi_corroboration`; else no note output (optional FINGER_ASSIGNED if finger newly learned) |
+| Non-MIDI NOTE_ON | existing provisional older than window | old provisional replaced; new provisional/note emitted |
+| MIDI NOTE_OFF | MIDI voice active | CONFIRMED NOTE_OFF, `correlates_with_id = MIDI voice onset id`, finger + `corroborating_sources=[MIDI, finger source?]`, clears voice/provisional |
+| MIDI NOTE_OFF | no MIDI voice | ignored |
+| Non-MIDI NOTE_OFF | MIDI voice active | ignored (MIDI authoritative) |
+| Non-MIDI NOTE_OFF | provisional active & source contributed | NOTE_OFF correlated with provisional canonical event id; status CONFIRMED if provisional confirmed (unless release UNCERTAIN → UNCERTAIN), else ESTIMATED/UNCERTAIN; finger copied; clears provisional |
+| Non-MIDI NOTE_OFF | no provisional / non-contributing source | ignored |
+| Invalid / out-of-range | — | ignored |
+| Other event types | — | passthrough with fresh event id |
+
+Qualification for corroboration: source ≠ UNKNOWN, confidence ≥ 0.30, detection status not
+UNCERTAIN. Non-MIDI inputs are never allowed to self-declare CONFIRMED.
+
+## 8. Gameplay contract
+
+`MusicalTimeline` (`gameplay/musical_timeline.gd`): `notes: Array[ScoreNote]`, `add_note`,
+`finalize()` (sorts by start, midi, id; assigns unique positive ids), `get_note(id)`,
+`duration_us()`, `get_midi_range()`, `from_note_list(entries, title)`, `to_dict/from_dict`,
+`validate()`. `ScoreNote`: `id`, `midi_note`, `start_us`, `duration_us`, `hand_id`,
+`finger_id`, `velocity` (0 unspecified), `end_us()`, `has_required_fingering()`.
+
+`GameplayEngine` (`gameplay/gameplay_engine.gd`):
+- Config: `perfect_window_us=45000`, `great_window_us=90000`, `good_window_us=140000`
+  (clamped order via `set_timing_windows`), `accept_estimated=true`, `fingering_mode`
+  (`set_fingering_mode(mode)` recomputes stats).
+- Lifecycle: `setup(timeline, fingering_mode=FREE)`, `reset()`, `get_timeline()`.
+- Input: `process_detection(det) -> Array[JudgementRecord]`: NOTE_ON (CONFIRMED, ESTIMATED if
+  accepted, UNCERTAIN/INVALID ignored), FINGER_ASSIGNED (updates finger of hit record via
+  correlate map). Notify via signals `judgement_made(record)`, `extra_note(midi, ts)`.
+- Time: `advance_to(now_us) -> Array[JudgementRecord]` marks pending notes with
+  `now_us > start + good_window_us` as MISS once.
+- Queries: `get_stats() -> Dictionary` keys `judged_count`, `pending_count`, `total_notes`,
+  `combo`, `max_combo`, `accuracy`, `total_score`, `perfect_count`, `great_count`,
+  `good_count`, `miss_count`, `wrong_finger_count`, `provisional_count`,
+  `confirmed_hit_count`, `extra_note_count`, `ignored_uncertain_count`,
+  `ignored_estimated_count`; `get_record(note_id)`, `get_records_in_order()`,
+  `get_pending_note_ids()`, `is_note_judged(note_id)`.
+- `JudgementRecord` fields: note_id, midi_note, grade, timing_error_us, finger_match,
+  hand_id, finger_id, finger_confidence, detection_status, detection_source, confirmed,
+  provisional, source_event_id, judged_at_us, sequence, revision, required_hand_id,
+  required_finger_id, timing_weight, finger_weight, weight, velocity; helpers `is_miss`,
+  `is_hit`, `describe`, `to_dict`.
+- Rules (authoritative): `TECHNICAL_REQUIREMENTS.md` §3.5 / ADR-0010.
+
+## 9. MIDI contracts
+
+- `MidiDeviceDescriptor`: `id`, `name`, `manufacturer`, `transport` (OPVRTypes.Transport),
+  `input_ports`, `output_ports`, `connected`, `is_ble`, `is_usb`, `extra`; factory
+  `make(id, name, transport, input_ports=1)`; `is_keyboard_like()`, `describe()`, `to_dict()`.
+- `MidiRawPacket`: `timestamp_us`, `bytes`, `device_id`; factory `make(bytes, ts, device_id)`.
+- `MidiBackend` (abstract): `get_backend_name()`, `get_devices()`, `refresh_devices()`,
+  `open_device(id) -> Error`, `close_device()`, `is_device_open()`, `get_open_device_id()`,
+  `drain_raw_packets() -> Array[MidiRawPacket]`, `get_last_error()`, `get_diagnostics()`.
+- `MidiParser`: `feed_bytes(bytes, base_timestamp_us=0) -> Array[MidiMessage]`,
+  `feed_byte(byte, ts=0)`, `reset()`, `get_running_status()`, counters
+  `dropped_data_bytes`, `truncated_sysex_count`; constants `MAX_SYSEX_BYTES=16384`.
+  All bytes of a packet share its timestamp; real-time messages are emitted at their stream
+  position (even between data bytes).
+- `MidiMessage`: `kind` (INVALID, NOTE_OFF, NOTE_ON, POLY_AFTERTOUCH, CONTROL_CHANGE,
+  PROGRAM_CHANGE, CHANNEL_PRESSURE, PITCH_BEND, SYSEX, SYSTEM_COMMON, REALTIME), `channel`
+  (0..15 or −1), `data1`, `data2`, `status`, `timestamp_us`, `payload`; `is_note_on()`
+  (velocity > 0), `is_note_off()` (NOTE_OFF or NOTE_ON velocity 0), `pitch_bend_centered()`
+  (−8192..8191), `pitch_bend_raw()` (0..16383), `kind_name()`, `describe()`.
+- `MidiInputEngine`: signals `note_on(det)`, `note_off(det)`, `sustain_changed(ch, pressed,
+  ts)`, `control_change(ch, cc, value, ts)`, `pitch_bend_changed(ch, value_14bit, ts)`,
+  `devices_changed(devices)`, `device_attached(device)`, `device_detached(id)`,
+  `device_opened(device)`, `device_closed(id, reason)`, `raw_message(msg)`.
+  Methods: `bind_backend(backend)`, `refresh_devices()`, `get_devices()`, `get_device(id)`,
+  `select_device(id)`, `connect_device(id, now_us=0)`, `select_and_connect(...)`,
+  `disconnect_device(now_us, reason="user_disconnect")`, `poll(now_us)`,
+  `ingest_raw_bytes(bytes, ts)`, `is_device_connected()`, `get_selected_device_id()`,
+  `get_connected_device()`, `get_active_note_count()`, `get_active_notes()`,
+  `get_sustain(ch)`, `get_pitch_bend(ch)`, `get_control_value(ch, cc)`, `get_last_error()`,
+  `get_parser()`. `auto_reconnect=true`, `RECONNECT_INTERVAL_US=500000`.
+  MIDI note detection: `source=MIDI`, `status=CONFIRMED`, `confidence=1.0`,
+  `source_id=connected device id`, `reason="<event>:ch<channel>"` (event: `midi_note_on`,
+  `midi_note_off`, `midi_retrigger`, `<reason>` for batch releases).
+- **Android plugin protocol (future):** Kotlin `GodotPlugin` methods/events: list devices
+  (`id`, `name`, `manufacturer`, `transport`, ports, connected), open/close device, emit
+  device list changes (hot-plug), emit raw input bytes with monotonic receipt timestamp (ns→µs)
+  and device id, error events; USB permission request flow; BLE scan/pair + open via
+  `MidiManager`. No MIDI parsing in the plugin. See `MIDI_RESEARCH.md`.
+
+## 10. Audio contracts
+
+- `PianoSynth` (placeholder, `audio/piano_synth.gd`): `sample_rate=44100`, constants
+  `MAX_VOICES=24`, `BASE_GAIN=0.15`, `ATTACK_SECONDS=0.004`, `RELEASE_RATE_PER_SECOND=18`;
+  methods `note_on(midi, velocity=80)` (velocity 0 = note_off), `note_off(midi)`,
+  `sustain(pressed)`, `all_notes_off()`, `mix_block(frames) -> PackedFloat32Array` (mono,
+  clamped [−1,1]), `render_stereo(frames) -> PackedVector2Array`, `is_active()`,
+  `get_voice_count()`, `get_active_notes()`, `is_sustain_down()`,
+  `decay_rate_for_note(midi)`, `get_table_sample(phase)`, `set_sample_rate`.
+  Sustain: key-up while pedal down holds voice; pedal up releases voices whose keys are up
+  only. Polyphony cap steals quietest releasing voice, else oldest.
+- **AudioEngine contract (future, ADR-0008):** independent `AudioOutputEngine` (modes:
+  virtual piano, physical muted, hybrid accompaniment with per-track volume/mute) and
+  `AudioInputEngine` (optional recognition; never coupled to output mute). SoundFont/sample
+  assets require licence manifest.
+
+## 11. Platform and spatial contracts
+
+- `PlatformProvider`: `get_provider_id()`, `get_capabilities() -> PlatformCapabilities`,
+  `get_reference_space() -> String` ("STAGE" default), `is_native() -> bool` (false for
+  descriptors). `PlatformCapabilities` fields: `provider_id`, `display_name`, `device_model`,
+  `openxr_status`, `hand_tracking_status`, `hand_tracking_extension`, `hand_tracking_notes`,
+  `camera_api`, `camera_status`, `camera_notes`, `passthrough_status`,
+  `environment_depth_status`, `spatial_anchors_status`, `spatial_anchors_notes`,
+  `usb_host_status`, `usb_midi_status`, `ble_midi_status`, `microphone_status`,
+  `audio_output_status`, `app_verified_on_device` (always false until device test recorded),
+  `describe()`, `to_dict()`. Status strings use the matrix vocabulary.
+- `GenericOpenXRProvider`, `MetaXRProvider`, `PicoXRProvider` (`.pico4()`,
+  `.pico4_ultra()`, constructor `PicoXRProvider.new(model)`).
+- `PianoWorldAnchor` (`spatial/piano_world_anchor.gd`): `reference_space_mode`,
+  `set_reference_space_mode(mode)`, `get_reference_space_mode()`, `is_world_locked()`,
+  `attach_piano_root(root)`, `get_piano_root()`, `apply_profile(profile)` (only transform
+  mutation path, emits `calibration_applied(profile_id)`), `get_profile()`,
+  `get_calibration_count()`, `piano_to_world(local)`, `world_to_piano(world)`; rejects
+  camera ancestors.
+- `PianoKeyboardView`: `build(profile, layout)`, `get_key_count()`, `get_key_node(midi)`,
+  `get_key_geometry(midi)`, `set_highlight(midi, color=default)`, `clear_highlight(midi)`,
+  `clear_highlights()`, `apply_highlights(dict)`, `is_highlighted(midi)`,
+  `get_highlighted_notes()`, `COLOR_ACTIVE_BY_HAND` {0 teal, 1 blue-left, 2 orange-right}.
+- `FallingNotesView`: `set_timeline(timeline, layout)`, `update_time(now_us)`,
+  `get_entry_count()`, `get_skipped_note_count()`, `get_note_node(note_id)`,
+  `bottom_y_for_entry(entry, now_us)`, `get_visible_note_count(now_us)`; tunables
+  `approach_time_us=2500000`, `fall_height_m=0.55`, `hit_line_y=0.035`,
+  `note_depth_m=0.012`, `note_width_ratio=0.84`, `black_note_width_ratio=0.96`,
+  `min/max_note_length_m`, `post_release_grace_us=120000`, `spawn_prepare_us=50000`.
+
+## 12. Event ordering & versioning
+
+- Events produced in one `evaluate()`/`ingest()` call share the frame timestamp; order is
+  deterministic (hands in frame order, fingers 1..5; MIDI packets in receipt order).
+- `SensorFusionEngine` output `event_id`s strictly increase; `reset()` restarts ids at 1
+  (sequence numbers are scoped to a session/reset, not global identifiers).
+- `PianoProfile.schema_version` and `.opvr-piano.json` are v1; future changes require
+  migration or rejection via validation. `.opvr` score package versioning is reserved for
+  Phase 5 (ADR-0009).
+- Contract changes: update this file, ADR if architectural, and tests in the same change.
