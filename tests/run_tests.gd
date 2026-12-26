@@ -3,8 +3,10 @@ extends SceneTree
 ## Usage: godot --headless --path . --script res://tests/run_tests.gd
 ## Discovers tests/test_*.gd, instantiates them and runs every method named test_*.
 
+
 func _init() -> void:
 	_run_all()
+
 
 func _run_all() -> void:
 	var filter: String = OS.get_environment("OPVR_TEST_FILTER")

@@ -1,8 +1,12 @@
 extends TestCase
 ## Tests for PianoProfile, PianoCalibrationEngine and ProfileStore.
 
+
 func _layout_for(low: int, high: int) -> Array[KeyGeometry]:
-	return PianoCalibrationEngine.build_layout(PianoProfile.for_range("range-%d-%d" % [low, high], low, high))
+	return PianoCalibrationEngine.build_layout(
+		PianoProfile.for_range("range-%d-%d" % [low, high], low, high)
+	)
+
 
 func test_default_88_key_profile_is_valid() -> void:
 	var profile := PianoProfile.new()
@@ -12,11 +16,12 @@ func test_default_88_key_profile_is_valid() -> void:
 	assert_eq(PianoCalibrationEngine.count_black_keys(21, 108), 36)
 	assert_almost_eq(PianoCalibrationEngine.total_width_m(profile), 52 * 0.0235, 0.000001)
 
+
 func test_supported_keyboard_sizes() -> void:
 	var cases: Array = [
-		[48, 72, 25, 15, 10],   # 25-key C3..C6
-		[36, 84, 49, 29, 20],   # 49-key C2..C6
-		[36, 96, 61, 36, 25],   # 61-key C2..C7
+		[48, 72, 25, 15, 10],  # 25-key C3..C6
+		[36, 84, 49, 29, 20],  # 49-key C2..C6
+		[36, 96, 61, 36, 25],  # 61-key C2..C7
 		[28, 103, 76, 45, 31],  # 76-key E1..G7
 		[21, 108, 88, 52, 36],  # 88-key A0..C8
 	]
@@ -24,7 +29,11 @@ func test_supported_keyboard_sizes() -> void:
 		var low: int = item[0]
 		var high: int = item[1]
 		var profile := PianoProfile.for_range("kb-%d" % item[2], low, high)
-		assert_eq(PianoCalibrationEngine.validate(profile).size(), 0, "profile for %d keys must validate" % item[2])
+		assert_eq(
+			PianoCalibrationEngine.validate(profile).size(),
+			0,
+			"profile for %d keys must validate" % item[2]
+		)
 		assert_eq(profile.key_count(), item[2])
 		var layout := PianoCalibrationEngine.build_layout(profile)
 		assert_eq(layout.size(), item[2], "layout must contain every key")
@@ -38,6 +47,7 @@ func test_supported_keyboard_sizes() -> void:
 		assert_eq(whites, item[3], "white key count for %d-key" % item[2])
 		assert_eq(blacks, item[4], "black key count for %d-key" % item[2])
 		assert_eq(whites + blacks, layout.size())
+
 
 func test_layout_is_ordered_and_contiguous() -> void:
 	var profile := PianoProfile.new()
@@ -62,7 +72,10 @@ func test_layout_is_ordered_and_contiguous() -> void:
 	# White keys must be contiguous left to right.
 	for i in range(1, layout.size()):
 		if not layout[i].is_black and not layout[i - 1].is_black:
-			assert_almost_eq(layout[i].x_min, layout[i - 1].x_max, 0.000001, "adjacent white keys must touch")
+			assert_almost_eq(
+				layout[i].x_min, layout[i - 1].x_max, 0.000001, "adjacent white keys must touch"
+			)
+
 
 func test_black_key_geometry() -> void:
 	var profile := PianoProfile.new()
@@ -90,13 +103,18 @@ func test_black_key_geometry() -> void:
 	# Every black key stays within the span of its neighbouring white keys.
 	for key in layout:
 		if key.is_black:
-			var left_white: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(layout, key.midi_note - 1)
-			var right_white: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(layout, key.midi_note + 1)
+			var left_white: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(
+				layout, key.midi_note - 1
+			)
+			var right_white: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(
+				layout, key.midi_note + 1
+			)
 			assert_not_null(left_white)
 			assert_not_null(right_white)
 			assert_false(left_white.is_black or right_white.is_black)
 			assert_gte(key.x_min, left_white.x_min - 0.000001)
 			assert_lte(key.x_max, right_white.x_max + 0.000001)
+
 
 func test_find_key_at_hit_testing() -> void:
 	var profile := PianoProfile.new()
@@ -112,13 +130,17 @@ func test_find_key_at_hit_testing() -> void:
 	assert_not_null(hit_back)
 	assert_eq(hit_back.midi_note, 61)
 	# Same X but in the exposed front zone -> white key C4 (C# offset is left of the boundary).
-	var hit_front_same_x: KeyGeometry = PianoCalibrationEngine.find_key_at(layout, cs4.center_x(), -0.03)
+	var hit_front_same_x: KeyGeometry = PianoCalibrationEngine.find_key_at(
+		layout, cs4.center_x(), -0.03
+	)
 	assert_not_null(hit_front_same_x)
 	assert_eq(hit_front_same_x.midi_note, 60)
 	# Gap between C# and D# in the back zone falls through to the white key below.
 	var ds4: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(layout, 63)
 	var gap_x: float = (cs4.x_max + ds4.x_min) * 0.5
-	assert_true(gap_x > cs4.x_max and gap_x < ds4.x_min, "test point must sit in the gap between black keys")
+	assert_true(
+		gap_x > cs4.x_max and gap_x < ds4.x_min, "test point must sit in the gap between black keys"
+	)
 	var gap_hit: KeyGeometry = PianoCalibrationEngine.find_key_at(layout, gap_x, -0.10)
 	assert_not_null(gap_hit)
 	assert_eq(gap_hit.midi_note, 62, "between C# and D# lies white key D4")
@@ -131,6 +153,7 @@ func test_find_key_at_hit_testing() -> void:
 	assert_null(PianoCalibrationEngine.find_key_at(layout, c4.center_x(), -0.20), "behind keys")
 	assert_null(PianoCalibrationEngine.find_key_at(layout, -10.0, -0.05), "far left")
 	assert_null(PianoCalibrationEngine.find_key_at(layout, 10.0, -0.05), "far right")
+
 
 func test_transform_roundtrip() -> void:
 	var profile := PianoProfile.new()
@@ -147,6 +170,7 @@ func test_transform_roundtrip() -> void:
 	assert_almost_eq(t.origin.x, 0.25, 0.000001)
 	assert_almost_eq(t.origin.y, 0.74, 0.000001)
 	assert_almost_eq(t.origin.z, -0.48, 0.000001)
+
 
 func test_validation_rejects_bad_profiles() -> void:
 	var cases: Array = []
@@ -180,9 +204,15 @@ func test_validation_rejects_bad_profiles() -> void:
 		var errors: PackedStringArray = PianoCalibrationEngine.validate(item[0])
 		assert_gt(float(errors.size()), 0.0, "profile should be invalid")
 		var joined: String = "; ".join(errors)
-		assert_true(joined.contains(item[1]), "expected error mentioning '%s', got: %s" % [item[1], joined])
-		assert_true(PianoCalibrationEngine.build_layout(item[0]).is_empty(), "invalid profile must yield empty layout")
+		assert_true(
+			joined.contains(item[1]), "expected error mentioning '%s', got: %s" % [item[1], joined]
+		)
+		assert_true(
+			PianoCalibrationEngine.build_layout(item[0]).is_empty(),
+			"invalid profile must yield empty layout"
+		)
 	assert_gt(float(PianoCalibrationEngine.validate(null).size()), 0.0)
+
 
 func test_profile_serialization_roundtrip() -> void:
 	var original := PianoProfile.for_range("My Stage Piano", 36, 96)
@@ -210,6 +240,7 @@ func test_profile_serialization_roundtrip() -> void:
 	var empty_restore: PianoProfile = PianoProfile.from_dict({})
 	assert_eq(empty_restore.low_midi, 21, "missing fields fall back to defaults")
 	assert_eq(empty_restore.display_name, "Standard 88-key piano")
+
 
 func test_profile_store_lifecycle() -> void:
 	var base_dir: String = "user://test_profiles_%d" % Time.get_ticks_usec()

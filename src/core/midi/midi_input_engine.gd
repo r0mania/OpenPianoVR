@@ -42,9 +42,11 @@ var _sustain: Dictionary = {}
 var _pitch_bend: Dictionary = {}
 var _control_values: Dictionary = {}
 
+
 func _init(p_backend: MidiBackend = null) -> void:
 	if p_backend != null:
 		bind_backend(p_backend)
+
 
 func bind_backend(backend: MidiBackend) -> void:
 	_backend = backend
@@ -58,15 +60,19 @@ func bind_backend(backend: MidiBackend) -> void:
 	_parser.reset()
 	_clear_playing_state()
 
+
 func get_backend() -> MidiBackend:
 	return _backend
+
 
 # ---------------------------------------------------------------------------
 # Discovery & connection
 # ---------------------------------------------------------------------------
 
+
 func get_devices() -> Array[MidiDeviceDescriptor]:
 	return _devices.duplicate()
+
 
 func get_device(device_id: String) -> MidiDeviceDescriptor:
 	for device in _devices:
@@ -74,19 +80,24 @@ func get_device(device_id: String) -> MidiDeviceDescriptor:
 			return device
 	return null
 
+
 func get_selected_device_id() -> String:
 	return _selected_device_id
 
+
 func is_device_connected() -> bool:
 	return _connected_device_id != ""
+
 
 func get_connected_device() -> MidiDeviceDescriptor:
 	if _connected_device_id.is_empty():
 		return null
 	return get_device(_connected_device_id)
 
+
 func get_last_error() -> String:
 	return _last_open_error
+
 
 ## Selects a device by id without opening it. Returns false if it is not present.
 func select_device(device_id: String) -> bool:
@@ -95,6 +106,7 @@ func select_device(device_id: String) -> bool:
 		return false
 	_selected_device_id = device_id
 	return true
+
 
 ## Refreshes the device list from the backend and emits hot-plug signals as needed.
 ## Does not open devices or drain packets.
@@ -121,11 +133,15 @@ func refresh_devices() -> void:
 	if changed:
 		devices_changed.emit(_devices.duplicate())
 
+
 static func _device_signature(devices: Array[MidiDeviceDescriptor]) -> String:
 	var parts := PackedStringArray()
 	for device in devices:
-		parts.append("%s|%s|%d|%s" % [device.id, device.name, device.transport, str(device.connected)])
+		parts.append(
+			"%s|%s|%d|%s" % [device.id, device.name, device.transport, str(device.connected)]
+		)
 	return ",".join(parts)
+
 
 ## Refreshes, selects and opens a device. Returns true if the device is open.
 func connect_device(device_id: String, now_us: int = 0) -> bool:
@@ -146,9 +162,11 @@ func connect_device(device_id: String, now_us: int = 0) -> bool:
 	_want_connected = true
 	return _try_open(device_id, now_us)
 
+
 ## Explicitly selects (if present) and connects. Convenience alias.
 func select_and_connect(device_id: String, now_us: int = 0) -> bool:
 	return connect_device(device_id, now_us)
+
 
 func disconnect_device(now_us: int, reason: String = "user_disconnect") -> void:
 	_want_connected = false
@@ -156,14 +174,20 @@ func disconnect_device(now_us: int, reason: String = "user_disconnect") -> void:
 		_close_connected(now_us, reason, true)
 	_last_open_error = ""
 
+
 ## Polls the backend: refreshes hot-plug state, handles reconnection and drains
 ## incoming raw packets into the parser. Call once per frame/tick.
 func poll(now_us: int) -> void:
 	if _backend == null:
 		return
 	refresh_devices()
-	if _connected_device_id != "" and (not _backend.is_device_open() or get_device(_connected_device_id) == null):
-		var close_reason: String = "device_detached" if get_device(_connected_device_id) == null else "backend_closed"
+	if (
+		_connected_device_id != ""
+		and (not _backend.is_device_open() or get_device(_connected_device_id) == null)
+	):
+		var close_reason: String = (
+			"device_detached" if get_device(_connected_device_id) == null else "backend_closed"
+		)
 		_close_connected(now_us, close_reason, false)
 	if _connected_device_id == "" and _want_connected and auto_reconnect:
 		if get_device(_selected_device_id) != null:
@@ -179,6 +203,7 @@ func poll(now_us: int) -> void:
 			continue
 		var ts: int = packet.timestamp_us if packet.timestamp_us > 0 else now_us
 		ingest_raw_bytes(packet.bytes, ts)
+
 
 func _try_open(device_id: String, now_us: int) -> bool:
 	_last_open_attempt_us = now_us
@@ -198,6 +223,7 @@ func _try_open(device_id: String, now_us: int) -> bool:
 	device_opened.emit(descriptor)
 	return true
 
+
 func _close_connected(now_us: int, reason: String, explicit: bool) -> void:
 	var closing_id: String = _connected_device_id
 	if closing_id.is_empty():
@@ -212,9 +238,11 @@ func _close_connected(now_us: int, reason: String, explicit: bool) -> void:
 	_parser.reset()
 	device_closed.emit(closing_id, reason)
 
+
 # ---------------------------------------------------------------------------
 # Raw input and MIDI message handling
 # ---------------------------------------------------------------------------
+
 
 ## Feeds raw MIDI bytes (from any transport, simulator or test) into the engine.
 ## The bytes pass through the exact same parser path as hardware packets.
@@ -223,6 +251,7 @@ func ingest_raw_bytes(bytes: PackedByteArray, timestamp_us: int) -> void:
 	for msg in messages:
 		raw_message.emit(msg)
 		_handle_message(msg)
+
 
 func _handle_message(msg: MidiMessage) -> void:
 	var ts: int = msg.timestamp_us
@@ -246,8 +275,10 @@ func _handle_message(msg: MidiMessage) -> void:
 		_:
 			pass
 
+
 func _note_key(channel: int, midi_note: int) -> String:
 	return "%d:%d" % [channel, midi_note]
+
 
 func _handle_note_on(channel: int, midi_note: int, velocity: int, timestamp_us: int) -> void:
 	var key: String = _note_key(channel, midi_note)
@@ -261,23 +292,39 @@ func _handle_note_on(channel: int, midi_note: int, velocity: int, timestamp_us: 
 		"velocity": velocity,
 		"on_us": timestamp_us,
 	}
-	note_on.emit(_make_detection(
-		OPVRTypes.NoteEventType.NOTE_ON, midi_note, velocity, channel, timestamp_us, "midi_note_on"
-	))
+	note_on.emit(
+		_make_detection(
+			OPVRTypes.NoteEventType.NOTE_ON,
+			midi_note,
+			velocity,
+			channel,
+			timestamp_us,
+			"midi_note_on"
+		)
+	)
 
-func _handle_note_off(channel: int, midi_note: int, timestamp_us: int, reason: String = "midi_note_off") -> void:
+
+func _handle_note_off(
+	channel: int, midi_note: int, timestamp_us: int, reason: String = "midi_note_off"
+) -> void:
 	var key: String = _note_key(channel, midi_note)
 	if not _active_notes.has(key):
 		return
 	_active_notes.erase(key)
 	_emit_note_off(channel, midi_note, timestamp_us, reason)
 
-func _emit_note_off(channel: int, midi_note: int, timestamp_us: int, reason: String) -> void:
-	note_off.emit(_make_detection(
-		OPVRTypes.NoteEventType.NOTE_OFF, midi_note, 0, channel, timestamp_us, reason
-	))
 
-func _make_detection(event_type: int, midi_note: int, velocity: int, channel: int, timestamp_us: int, reason: String) -> NoteDetection:
+func _emit_note_off(channel: int, midi_note: int, timestamp_us: int, reason: String) -> void:
+	note_off.emit(
+		_make_detection(
+			OPVRTypes.NoteEventType.NOTE_OFF, midi_note, 0, channel, timestamp_us, reason
+		)
+	)
+
+
+func _make_detection(
+	event_type: int, midi_note: int, velocity: int, channel: int, timestamp_us: int, reason: String
+) -> NoteDetection:
 	var det := NoteDetection.new()
 	det.event_type = event_type
 	det.timestamp_us = timestamp_us
@@ -289,6 +336,7 @@ func _make_detection(event_type: int, midi_note: int, velocity: int, channel: in
 	det.source_id = _connected_device_id
 	det.reason = "%s:ch%d" % [reason, channel]
 	return det
+
 
 func _handle_control_change(channel: int, control: int, value: int, timestamp_us: int) -> void:
 	_control_values[_note_key(channel, control)] = value
@@ -308,6 +356,7 @@ func _handle_control_change(channel: int, control: int, value: int, timestamp_us
 			# Reset All Controllers.
 			_reset_controllers_on_channel(channel, timestamp_us)
 
+
 func _reset_controllers_on_channel(channel: int, timestamp_us: int) -> void:
 	if _sustain.get(channel, false):
 		_sustain[channel] = false
@@ -315,6 +364,7 @@ func _reset_controllers_on_channel(channel: int, timestamp_us: int) -> void:
 	if _pitch_bend.get(channel, 8192) != 8192:
 		_pitch_bend[channel] = 8192
 		pitch_bend_changed.emit(channel, 8192, timestamp_us)
+
 
 func _active_keys_sorted(channel_filter: int = -1) -> Array[String]:
 	var keys: Array[String] = []
@@ -325,17 +375,20 @@ func _active_keys_sorted(channel_filter: int = -1) -> Array[String]:
 	keys.sort()
 	return keys
 
+
 func _release_notes_on_channel(channel: int, timestamp_us: int, reason: String) -> void:
 	for key in _active_keys_sorted(channel):
 		var info: Dictionary = _active_notes[key]
 		_active_notes.erase(key)
 		_emit_note_off(int(info["channel"]), int(info["note"]), timestamp_us, reason)
 
+
 func _release_all_notes(timestamp_us: int, reason: String) -> void:
 	for key in _active_keys_sorted():
 		var info: Dictionary = _active_notes[key]
 		_active_notes.erase(key)
 		_emit_note_off(int(info["channel"]), int(info["note"]), timestamp_us, reason)
+
 
 func _clear_sustain_and_controllers(timestamp_us: int) -> void:
 	for channel in _sustain.keys():
@@ -345,18 +398,22 @@ func _clear_sustain_and_controllers(timestamp_us: int) -> void:
 	_pitch_bend.clear()
 	_control_values.clear()
 
+
 func _clear_playing_state() -> void:
 	_active_notes.clear()
 	_sustain.clear()
 	_pitch_bend.clear()
 	_control_values.clear()
 
+
 # ---------------------------------------------------------------------------
 # State queries
 # ---------------------------------------------------------------------------
 
+
 func get_active_note_count() -> int:
 	return _active_notes.size()
+
 
 func get_active_notes() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -364,14 +421,18 @@ func get_active_notes() -> Array[Dictionary]:
 		result.append(_active_notes[key].duplicate())
 	return result
 
+
 func get_sustain(channel: int = 0) -> bool:
 	return bool(_sustain.get(channel, false))
+
 
 func get_pitch_bend(channel: int = 0) -> int:
 	return int(_pitch_bend.get(channel, 8192))
 
+
 func get_control_value(channel: int, control: int) -> int:
 	return int(_control_values.get(_note_key(channel, control), 0))
+
 
 func get_parser() -> MidiParser:
 	return _parser

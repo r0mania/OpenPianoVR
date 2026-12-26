@@ -25,20 +25,25 @@ var status: int = 0
 var timestamp_us: int = 0
 var payload: PackedByteArray = PackedByteArray()
 
+
 ## Note On with velocity 0 is a Note Off per the MIDI 1.0 specification.
 func is_note_on() -> bool:
 	return kind == Kind.NOTE_ON and data2 > 0
 
+
 func is_note_off() -> bool:
 	return kind == Kind.NOTE_OFF or (kind == Kind.NOTE_ON and data2 == 0)
+
 
 ## 14-bit pitch bend centred at 0 (-8192..+8191); 0 = centre.
 func pitch_bend_centered() -> int:
 	return (data1 | (data2 << 7)) - 8192
 
+
 ## 0..16383 raw pitch bend value; 8192 = centre.
 func pitch_bend_raw() -> int:
 	return data1 | (data2 << 7)
+
 
 func kind_name() -> String:
 	match kind:
@@ -65,7 +70,9 @@ func kind_name() -> String:
 		_:
 			return "INVALID"
 
+
 func describe() -> String:
-	return "%s status=0x%02X ch=%d d1=%d d2=%d t=%d" % [
-		kind_name(), status, channel, data1, data2, timestamp_us
-	]
+	return (
+		"%s status=0x%02X ch=%d d1=%d d2=%d t=%d"
+		% [kind_name(), status, channel, data1, data2, timestamp_us]
+	)

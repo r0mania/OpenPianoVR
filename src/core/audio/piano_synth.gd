@@ -18,6 +18,7 @@ const RELEASE_RATE_PER_SECOND := 18.0
 const SILENCE_THRESHOLD := 0.0004
 const HARMONIC_AMPLITUDES: Array[float] = [1.0, 0.55, 0.32, 0.2, 0.12, 0.085, 0.055, 0.035]
 
+
 class Voice:
 	var midi_note: int = 60
 	var phase: float = 0.0
@@ -31,10 +32,15 @@ class Voice:
 	var key_down: bool = true
 	var releasing: bool = false
 
+
 var sample_rate: float = 44100.0
 var _table: PackedFloat32Array = PackedFloat32Array()
 var _voices: Array[Voice] = []
 var _sustain: bool = false
+## Cached per-instance constants derived from sample_rate (refreshed by set_sample_rate).
+var _release_multiplier: float = 1.0
+var _attack_increment: float = 1.0
+
 
 func _init(p_sample_rate: float = 44100.0) -> void:
 	sample_rate = p_sample_rate
@@ -42,6 +48,7 @@ func _init(p_sample_rate: float = 44100.0) -> void:
 	compute_constants()
 	_release_multiplier = exp(-RELEASE_RATE_PER_SECOND / sample_rate)
 	_attack_increment = 1.0 / maxf(1.0, ATTACK_SECONDS * sample_rate)
+
 
 func _build_table() -> void:
 	_table.resize(TABLE_SIZE)
@@ -57,9 +64,6 @@ func _build_table() -> void:
 		for i in range(TABLE_SIZE):
 			_table[i] /= peak
 
-## Cached per-instance constants derived from sample_rate (refreshed by set_sample_rate).
-var _release_multiplier: float = 1.0
-var _attack_increment: float = 1.0
 
 func compute_constants() -> void:
 	if sample_rate <= 0.0:
@@ -67,13 +71,16 @@ func compute_constants() -> void:
 	_release_multiplier = exp(-RELEASE_RATE_PER_SECOND / sample_rate)
 	_attack_increment = 1.0 / maxf(1.0, ATTACK_SECONDS * sample_rate)
 
+
 func set_sample_rate(p_sample_rate: float) -> void:
 	sample_rate = p_sample_rate
 	compute_constants()
 
+
 ## Exponential decay rate for a note: low notes ring longer than high notes.
 static func decay_rate_for_note(midi_note: int) -> float:
 	return 0.6 + float(maxi(0, midi_note - 21)) * 0.035
+
 
 func get_table_sample(phase: float) -> float:
 	var idx_float: float = fposmod(phase, 1.0) * float(TABLE_SIZE)
@@ -82,8 +89,10 @@ func get_table_sample(phase: float) -> float:
 	var frac: float = idx_float - floorf(idx_float)
 	return lerpf(_table[idx0], _table[idx1], frac)
 
+
 func get_voice_count() -> int:
 	return _voices.size()
+
 
 func get_active_notes() -> Array[int]:
 	var notes: Array[int] = []
@@ -92,15 +101,19 @@ func get_active_notes() -> Array[int]:
 			notes.append(voice.midi_note)
 	return notes
 
+
 func is_active() -> bool:
 	return not _voices.is_empty()
+
 
 func is_sustain_down() -> bool:
 	return _sustain
 
+
 # ---------------------------------------------------------------------------
 # Note lifecycle
 # ---------------------------------------------------------------------------
+
 
 func note_on(midi_note: int, velocity: int = OPVRTypes.DEFAULT_VELOCITY) -> void:
 	if midi_note < 0 or midi_note > 127:
@@ -125,6 +138,7 @@ func note_on(midi_note: int, velocity: int = OPVRTypes.DEFAULT_VELOCITY) -> void
 	voice.releasing = false
 	_voices.append(voice)
 
+
 ## Releases the key. If the sustain pedal is down the voice keeps ringing until the
 ## pedal is lifted (held_by_sustain behaviour).
 func note_off(midi_note: int) -> void:
@@ -134,6 +148,7 @@ func note_off(midi_note: int) -> void:
 			if not _sustain:
 				voice.releasing = true
 
+
 func sustain(pressed: bool) -> void:
 	_sustain = pressed
 	if not pressed:
@@ -141,10 +156,12 @@ func sustain(pressed: bool) -> void:
 			if not voice.key_down:
 				voice.releasing = true
 
+
 ## Hard-stops every voice immediately (panic).
 func all_notes_off() -> void:
 	_voices.clear()
 	_sustain = false
+
 
 func _steal_voice() -> void:
 	if _voices.is_empty():
@@ -161,9 +178,11 @@ func _steal_voice() -> void:
 		quietest_index = 0
 	_voices.remove_at(quietest_index)
 
+
 # ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
+
 
 ## Renders `frames` mono samples into a new PackedFloat32Array. Does not allocate
 ## per voice; safe to call from the main thread in small blocks (e.g. 256-512 frames).
@@ -217,6 +236,7 @@ func mix_block(frames: int) -> PackedFloat32Array:
 	for i in range(frames):
 		output[i] = clampf(output[i], -1.0, 1.0)
 	return output
+
 
 ## Renders stereo frames for Godot's AudioStreamGenerator (identical L/R).
 func render_stereo(frames: int) -> PackedVector2Array:

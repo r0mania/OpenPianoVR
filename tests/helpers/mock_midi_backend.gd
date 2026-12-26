@@ -13,14 +13,18 @@ var fail_open_for: Dictionary = {}
 
 var _packets: Array[MidiRawPacket] = []
 
+
 func get_backend_name() -> String:
 	return "mock"
+
 
 func get_devices() -> Array[MidiDeviceDescriptor]:
 	return devices.duplicate()
 
+
 func refresh_devices() -> Array[MidiDeviceDescriptor]:
 	return devices.duplicate()
+
 
 func open_device(device_id: String) -> int:
 	open_calls += 1
@@ -42,30 +46,40 @@ func open_device(device_id: String) -> int:
 	last_error = ""
 	return OK
 
+
 func close_device() -> void:
 	close_calls += 1
 	open_id = ""
 
+
 func is_device_open() -> bool:
 	return not open_id.is_empty()
 
+
 func get_open_device_id() -> String:
 	return open_id
+
 
 func drain_raw_packets() -> Array[MidiRawPacket]:
 	var out: Array[MidiRawPacket] = _packets.duplicate()
 	_packets.clear()
 	return out
 
+
 func get_last_error() -> String:
 	return last_error
 
+
 # --- Test helpers ---
 
-func add_device(device_id: String, device_name: String, transport: int = OPVRTypes.Transport.USB) -> MidiDeviceDescriptor:
+
+func add_device(
+	device_id: String, device_name: String, transport: int = OPVRTypes.Transport.USB
+) -> MidiDeviceDescriptor:
 	var device := MidiDeviceDescriptor.make(device_id, device_name, transport)
 	devices.append(device)
 	return device
+
 
 func remove_device(device_id: String) -> void:
 	for i in range(devices.size()):
@@ -75,15 +89,18 @@ func remove_device(device_id: String) -> void:
 	if open_id == device_id:
 		open_id = ""
 
+
 ## Simulates a hot-unplug: device disappears and the backend closes its port.
 func unplug(device_id: String) -> void:
 	remove_device(device_id)
+
 
 func push_packet(bytes: Array, timestamp_us: int, device_id: String = "") -> void:
 	var packed := PackedByteArray()
 	for value in bytes:
 		packed.append(int(value))
 	_packets.append(MidiRawPacket.make(packed, timestamp_us, device_id))
+
 
 func push_packet_bytes(bytes: PackedByteArray, timestamp_us: int, device_id: String = "") -> void:
 	_packets.append(MidiRawPacket.make(bytes, timestamp_us, device_id))

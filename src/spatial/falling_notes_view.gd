@@ -36,6 +36,7 @@ var _material_cache: Dictionary = {}
 var _unit_box: BoxMesh = null
 var _skipped_note_count: int = 0
 
+
 func set_timeline(timeline: MusicalTimeline, layout: Array[KeyGeometry]) -> void:
 	for child in get_children():
 		remove_child(child)
@@ -49,7 +50,9 @@ func set_timeline(timeline: MusicalTimeline, layout: Array[KeyGeometry]) -> void
 	if _unit_box == null:
 		_unit_box = BoxMesh.new()
 		_unit_box.size = Vector3.ONE
-	var speed_mps: float = fall_height_m / (float(approach_time_us) / float(OPVRTypes.US_PER_SECOND))
+	var speed_mps: float = (
+		fall_height_m / (float(approach_time_us) / float(OPVRTypes.US_PER_SECOND))
+	)
 	for note in timeline.notes:
 		var key: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(_layout, note.midi_note)
 		if key == null:
@@ -62,8 +65,14 @@ func set_timeline(timeline: MusicalTimeline, layout: Array[KeyGeometry]) -> void
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visible = false
 		add_child(node)
-		var width: float = key.width() * (black_note_width_ratio if key.is_black else note_width_ratio)
-		var length_m: float = clampf(float(note.duration_us) / float(OPVRTypes.US_PER_SECOND) * speed_mps, min_note_length_m, max_note_length_m)
+		var width: float = (
+			key.width() * (black_note_width_ratio if key.is_black else note_width_ratio)
+		)
+		var length_m: float = clampf(
+			float(note.duration_us) / float(OPVRTypes.US_PER_SECOND) * speed_mps,
+			min_note_length_m,
+			max_note_length_m
+		)
 		var z: float = key.center_z() if key.is_black else WHITE_NOTE_Z
 		var entry: Dictionary = {
 			"note": note,
@@ -79,6 +88,7 @@ func set_timeline(timeline: MusicalTimeline, layout: Array[KeyGeometry]) -> void
 		node.scale = Vector3(width, length_m, note_depth_m)
 		node.position = Vector3(key.center_x(), hit_line_y + length_m * 0.5, z)
 
+
 func _material_for_hand(hand_id: int) -> StandardMaterial3D:
 	var color: Color = COLOR_BY_HAND.get(hand_id, COLOR_BY_HAND[0])
 	var cache_key: String = color.to_html(false)
@@ -89,11 +99,14 @@ func _material_for_hand(hand_id: int) -> StandardMaterial3D:
 		_material_cache[cache_key] = material
 	return _material_cache[cache_key]
 
+
 func get_entry_count() -> int:
 	return _entries.size()
 
+
 func get_skipped_note_count() -> int:
 	return _skipped_note_count
+
 
 func get_note_node(note_id: int) -> MeshInstance3D:
 	for entry in _entries:
@@ -101,10 +114,15 @@ func get_note_node(note_id: int) -> MeshInstance3D:
 			return entry["node"]
 	return null
 
+
 ## The Y coordinate of a note's bottom edge at time `now_us` (piano-local metres).
 func bottom_y_for_entry(entry: Dictionary, now_us: int) -> float:
 	var note: ScoreNote = entry["note"]
-	return hit_line_y + float(note.start_us - now_us) / float(OPVRTypes.US_PER_SECOND) * float(entry["speed_mps"])
+	return (
+		hit_line_y
+		+ float(note.start_us - now_us) / float(OPVRTypes.US_PER_SECOND) * float(entry["speed_mps"])
+	)
+
 
 ## Updates every note's transform/visibility for the current musical time.
 func update_time(now_us: int) -> void:
@@ -118,7 +136,10 @@ func update_time(now_us: int) -> void:
 			continue
 		node.visible = true
 		var bottom_y: float = bottom_y_for_entry(entry, now_us)
-		node.position = Vector3(float(entry["x"]), bottom_y + float(entry["length"]) * 0.5, float(entry["z"]))
+		node.position = Vector3(
+			float(entry["x"]), bottom_y + float(entry["length"]) * 0.5, float(entry["z"])
+		)
+
 
 func get_visible_note_count(now_us: int) -> int:
 	var count: int = 0

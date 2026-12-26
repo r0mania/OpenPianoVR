@@ -6,17 +6,20 @@ extends RefCounted
 var timestamp_us: int = 0
 var hands: Array[NormalizedHand] = []
 
+
 func get_hand(hand_id: int) -> NormalizedHand:
 	for hand in hands:
 		if hand.hand_id == hand_id:
 			return hand
 	return null
 
+
 func get_tracked_hand(hand_id: int) -> NormalizedHand:
 	var hand := get_hand(hand_id)
 	if hand != null and hand.tracked:
 		return hand
 	return null
+
 
 func set_hand(hand: NormalizedHand) -> void:
 	for i in range(hands.size()):
@@ -25,12 +28,14 @@ func set_hand(hand: NormalizedHand) -> void:
 			return
 	hands.append(hand)
 
+
 func get_tracked_hands() -> Array[NormalizedHand]:
 	var result: Array[NormalizedHand] = []
 	for hand in hands:
 		if hand.tracked:
 			result.append(hand)
 	return result
+
 
 func is_empty() -> bool:
 	return get_tracked_hands().is_empty()

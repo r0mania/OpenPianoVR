@@ -6,7 +6,7 @@ extends RefCounted
 ## Supports any keyboard range whose lowest and highest notes are white keys, from
 ## 25-key controllers up to 88-key pianos, plus custom key dimensions.
 
-const MIN_MIDI := 21   # A0, lowest note of a standard 88-key piano
+const MIN_MIDI := 21  # A0, lowest note of a standard 88-key piano
 const MAX_MIDI := 108  # C8, highest note of a standard 88-key piano
 const MIN_KEYS := 1
 const MAX_KEYS := 88
@@ -16,6 +16,7 @@ const WHITE_PITCH_CLASSES: Array[int] = [0, 2, 4, 5, 7, 9, 11]
 const BLACK_OFFSET_INDEX := {1: 0, 3: 1, 6: 2, 8: 3, 10: 4}
 const EPSILON := 0.000001
 
+
 ## Returns an empty array when the profile is valid, otherwise human-readable errors.
 static func validate(profile: PianoProfile) -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -23,19 +24,36 @@ static func validate(profile: PianoProfile) -> PackedStringArray:
 		errors.append("Profile is null.")
 		return errors
 	if profile.schema_version != SCHEMA_VERSION:
-		errors.append("Unsupported profile schema_version %d (expected %d)." % [profile.schema_version, SCHEMA_VERSION])
+		errors.append(
+			(
+				"Unsupported profile schema_version %d (expected %d)."
+				% [profile.schema_version, SCHEMA_VERSION]
+			)
+		)
 	if profile.low_midi < 0 or profile.low_midi > 127:
 		errors.append("low_midi must be within 0..127 (got %d)." % profile.low_midi)
 	if profile.high_midi < 0 or profile.high_midi > 127:
 		errors.append("high_midi must be within 0..127 (got %d)." % profile.high_midi)
 	if profile.low_midi > profile.high_midi:
-		errors.append("low_midi (%d) must not be greater than high_midi (%d)." % [profile.low_midi, profile.high_midi])
+		errors.append(
+			(
+				"low_midi (%d) must not be greater than high_midi (%d)."
+				% [profile.low_midi, profile.high_midi]
+			)
+		)
 		return errors
 	var count: int = profile.key_count()
 	if count < MIN_KEYS or count > MAX_KEYS:
-		errors.append("Keyboard must have between %d and %d keys (got %d)." % [MIN_KEYS, MAX_KEYS, count])
+		errors.append(
+			"Keyboard must have between %d and %d keys (got %d)." % [MIN_KEYS, MAX_KEYS, count]
+		)
 	if profile.low_midi < MIN_MIDI or profile.high_midi > MAX_MIDI:
-		errors.append("Keyboard range must stay within a standard 88-key piano (MIDI %d..%d)." % [MIN_MIDI, MAX_MIDI])
+		errors.append(
+			(
+				"Keyboard range must stay within a standard 88-key piano (MIDI %d..%d)."
+				% [MIN_MIDI, MAX_MIDI]
+			)
+		)
 	if not OPVRTypes.is_white_key(profile.low_midi):
 		errors.append("lowest note (MIDI %d) must be a white key." % profile.low_midi)
 	if not OPVRTypes.is_white_key(profile.high_midi):
@@ -63,8 +81,10 @@ static func validate(profile: PianoProfile) -> PackedStringArray:
 				errors.append("black_key_offsets[%d] must be within -0.5..0.5." % i)
 	return errors
 
+
 static func is_valid(profile: PianoProfile) -> bool:
 	return validate(profile).is_empty()
+
 
 static func count_white_keys(low_midi: int, high_midi: int) -> int:
 	var count: int = 0
@@ -73,6 +93,7 @@ static func count_white_keys(low_midi: int, high_midi: int) -> int:
 			count += 1
 	return count
 
+
 static func count_black_keys(low_midi: int, high_midi: int) -> int:
 	var count: int = 0
 	for midi_note in range(low_midi, high_midi + 1):
@@ -80,8 +101,10 @@ static func count_black_keys(low_midi: int, high_midi: int) -> int:
 			count += 1
 	return count
 
+
 static func total_width_m(profile: PianoProfile) -> float:
 	return float(count_white_keys(profile.low_midi, profile.high_midi)) * profile.white_key_width_m
+
 
 ## Builds the full key layout in ascending MIDI order (left to right).
 ## Returns an empty array if the profile is invalid.
@@ -137,6 +160,7 @@ static func build_layout(profile: PianoProfile) -> Array[KeyGeometry]:
 		layout.append(key)
 	return layout
 
+
 ## Returns the key under a piano-local XZ point, or null if outside the keyboard.
 ## Black keys take priority within their footprint (they physically sit above the
 ## white keys); the exposed front part of the white keys is always reachable.
@@ -154,6 +178,7 @@ static func find_key_at(layout: Array[KeyGeometry], x: float, z: float) -> KeyGe
 			return key
 	return null
 
+
 static func _white_depth_of(layout: Array[KeyGeometry]) -> float:
 	var max_depth: float = 0.0
 	for key in layout:
@@ -161,17 +186,20 @@ static func _white_depth_of(layout: Array[KeyGeometry]) -> float:
 			max_depth = maxf(max_depth, -key.z_min)
 	return max_depth
 
+
 static func find_key_by_midi(layout: Array[KeyGeometry], midi_note: int) -> KeyGeometry:
 	for key in layout:
 		if key.midi_note == midi_note:
 			return key
 	return null
 
+
 static func key_index_by_midi(layout: Array[KeyGeometry], midi_note: int) -> int:
 	for i in range(layout.size()):
 		if layout[i].midi_note == midi_note:
 			return i
 	return -1
+
 
 ## Transform of the keyboard root from piano-local space into the world-locked
 ## reference space. Never parent this to a camera or head node.
@@ -184,11 +212,14 @@ static func keyboard_transform(profile: PianoProfile) -> Transform3D:
 	var basis := Basis.from_euler(euler_rad, EULER_ORDER_YXZ)
 	return Transform3D(basis, profile.anchor_position_m)
 
+
 static func local_to_world(profile: PianoProfile, local_point: Vector3) -> Vector3:
 	return keyboard_transform(profile) * local_point
 
+
 static func world_to_local(profile: PianoProfile, world_point: Vector3) -> Vector3:
 	return keyboard_transform(profile).affine_inverse() * world_point
+
 
 ## Clamps a piano-local point's XZ onto the keyboard bounds; useful for calibration UI.
 static func clamp_to_keyboard(profile: PianoProfile, local_x: float, local_z: float) -> Vector2:

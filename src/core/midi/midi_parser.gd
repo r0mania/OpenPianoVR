@@ -28,6 +28,7 @@ var _sysex_overflow: bool = false
 var _system_status: int = 0
 var _system_expected: int = 0
 
+
 func reset() -> void:
 	_running_status = 0
 	_data.clear()
@@ -38,8 +39,10 @@ func reset() -> void:
 	_system_status = 0
 	_system_expected = 0
 
+
 func get_running_status() -> int:
 	return _running_status
+
 
 static func channel_data_length(status: int) -> int:
 	if status < 0x80 or status > 0xEF:
@@ -48,6 +51,7 @@ static func channel_data_length(status: int) -> int:
 	if high == 0xC0 or high == 0xD0:
 		return 1
 	return 2
+
 
 static func system_common_data_length(status: int) -> int:
 	match status:
@@ -62,6 +66,7 @@ static func system_common_data_length(status: int) -> int:
 		_:
 			return -1
 
+
 func feed_bytes(bytes: PackedByteArray, base_timestamp_us: int = 0) -> Array[MidiMessage]:
 	var out: Array[MidiMessage] = []
 	for i in range(bytes.size()):
@@ -71,10 +76,12 @@ func feed_bytes(bytes: PackedByteArray, base_timestamp_us: int = 0) -> Array[Mid
 		_feed_byte_into(byte, base_timestamp_us, out)
 	return out
 
+
 func feed_byte(byte: int, timestamp_us: int = 0) -> Array[MidiMessage]:
 	var out: Array[MidiMessage] = []
 	_feed_byte_into(byte & 0xFF, timestamp_us, out)
 	return out
+
 
 func _feed_byte_into(byte: int, timestamp_us: int, out: Array[MidiMessage]) -> void:
 	# Real-time messages may appear between any two bytes and never disturb parser state.
@@ -139,6 +146,7 @@ func _feed_byte_into(byte: int, timestamp_us: int, out: Array[MidiMessage]) -> v
 		out.append(_build_channel_message(_running_status, timestamp_us))
 		_data.clear()
 
+
 func _handle_status(status: int, timestamp_us: int, out: Array[MidiMessage]) -> void:
 	if status >= 0x80 and status <= 0xEF:
 		_running_status = status
@@ -178,6 +186,7 @@ func _handle_status(status: int, timestamp_us: int, out: Array[MidiMessage]) -> 
 	if length == 0:
 		_emit_system_common(timestamp_us, out)
 
+
 func _emit_system_common(timestamp_us: int, out: Array[MidiMessage]) -> void:
 	var msg := MidiMessage.new()
 	msg.kind = MidiMessage.Kind.SYSTEM_COMMON
@@ -192,6 +201,7 @@ func _emit_system_common(timestamp_us: int, out: Array[MidiMessage]) -> void:
 	_system_status = 0
 	_system_expected = 0
 	_data.clear()
+
 
 func _build_channel_message(status: int, timestamp_us: int) -> MidiMessage:
 	var msg := MidiMessage.new()

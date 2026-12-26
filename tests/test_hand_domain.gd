@@ -1,15 +1,26 @@
 extends TestCase
 ## Tests for NormalizedHand, HandFrame and shared OPVRTypes conventions.
 
+
 func test_finger_numbering_and_labels() -> void:
 	assert_eq(OPVRTypes.FingerId.THUMB, 1)
 	assert_eq(OPVRTypes.FingerId.INDEX, 2)
 	assert_eq(OPVRTypes.FingerId.MIDDLE, 3)
 	assert_eq(OPVRTypes.FingerId.RING, 4)
 	assert_eq(OPVRTypes.FingerId.LITTLE, 5)
-	assert_eq(OPVRTypes.finger_label(OPVRTypes.HandId.RIGHT, OPVRTypes.FingerId.MIDDLE), "RightHand + Finger3")
-	assert_eq(OPVRTypes.finger_label(OPVRTypes.HandId.LEFT, OPVRTypes.FingerId.THUMB), "LeftHand + Finger1")
-	assert_eq(OPVRTypes.finger_label(OPVRTypes.HandId.UNKNOWN, OPVRTypes.FingerId.THUMB), "UnknownHand + UnknownFinger")
+	assert_eq(
+		OPVRTypes.finger_label(OPVRTypes.HandId.RIGHT, OPVRTypes.FingerId.MIDDLE),
+		"RightHand + Finger3"
+	)
+	assert_eq(
+		OPVRTypes.finger_label(OPVRTypes.HandId.LEFT, OPVRTypes.FingerId.THUMB),
+		"LeftHand + Finger1"
+	)
+	assert_eq(
+		OPVRTypes.finger_label(OPVRTypes.HandId.UNKNOWN, OPVRTypes.FingerId.THUMB),
+		"UnknownHand + UnknownFinger"
+	)
+
 
 func test_opxr_joint_layout_helpers() -> void:
 	assert_eq(NormalizedHand.JOINT_COUNT, 26)
@@ -23,11 +34,14 @@ func test_opxr_joint_layout_helpers() -> void:
 	assert_eq(NormalizedHand.finger_joint_indices(OPVRTypes.FingerId.INDEX), [6, 7, 8, 9, 10])
 	assert_eq(NormalizedHand.finger_joint_indices(OPVRTypes.FingerId.LITTLE), [21, 22, 23, 24, 25])
 
+
 func test_fingertip_and_validity() -> void:
 	var hand := NormalizedHand.new(OPVRTypes.HandId.RIGHT, 1234)
 	assert_eq(hand.joints.size(), 26)
 	assert_eq(hand.joint_valid.size(), 26)
-	assert_false(hand.is_fingertip_valid(OPVRTypes.FingerId.INDEX), "untracked hand has no valid tips")
+	assert_false(
+		hand.is_fingertip_valid(OPVRTypes.FingerId.INDEX), "untracked hand has no valid tips"
+	)
 	hand.tracked = true
 	assert_false(hand.is_fingertip_valid(OPVRTypes.FingerId.INDEX), "joints still unset")
 	hand.set_fingertip(OPVRTypes.FingerId.INDEX, Vector3(0.01, 0.005, -0.05))
@@ -44,6 +58,7 @@ func test_fingertip_and_validity() -> void:
 	# Finger direction points down towards the tip.
 	var direction: Vector3 = hand.get_finger_direction(OPVRTypes.FingerId.INDEX)
 	assert_almost_eq(direction.y, -1.0, 0.0001)
+
 
 func test_finger_flexion() -> void:
 	var hand := NormalizedHand.new(OPVRTypes.HandId.LEFT, 0)
@@ -63,6 +78,7 @@ func test_finger_flexion() -> void:
 	assert_almost_eq(flexion, 90.0, 0.1)
 	assert_almost_eq(hand.get_finger_direction(OPVRTypes.FingerId.INDEX).z, -1.0, 0.001)
 
+
 func test_duplicate_hand_is_deep_copy() -> void:
 	var hand := NormalizedHand.new(OPVRTypes.HandId.LEFT, 42)
 	hand.tracked = true
@@ -75,9 +91,12 @@ func test_duplicate_hand_is_deep_copy() -> void:
 	assert_true(copy.tracked)
 	assert_almost_eq(copy.confidence, 0.8, 0.0001)
 	copy.set_fingertip(OPVRTypes.FingerId.THUMB, Vector3(1.0, 1.0, 1.0))
-	assert_almost_eq(hand.get_fingertip(OPVRTypes.FingerId.THUMB).x, 0.0, 0.0001, "original must not change")
+	assert_almost_eq(
+		hand.get_fingertip(OPVRTypes.FingerId.THUMB).x, 0.0, 0.0001, "original must not change"
+	)
 	hand.tracked = false
 	assert_true(copy.tracked, "copy.tracked must not alias original")
+
 
 func test_hand_frame_accessors() -> void:
 	var frame := HandFrame.new()
@@ -106,12 +125,13 @@ func test_hand_frame_accessors() -> void:
 	assert_eq(frame.hands.size(), 2)
 	assert_eq(frame.get_hand(OPVRTypes.HandId.LEFT).timestamp_us, 200)
 
+
 func test_midi_frequency_and_key_colors() -> void:
 	assert_almost_eq(OPVRTypes.midi_to_hz(69.0), 440.0, 0.0001)
 	assert_almost_eq(OPVRTypes.midi_to_hz(81.0), 880.0, 0.0001)
-	assert_true(OPVRTypes.is_black_key(61))   # C#4
+	assert_true(OPVRTypes.is_black_key(61))  # C#4
 	assert_false(OPVRTypes.is_black_key(60))  # C4
-	assert_true(OPVRTypes.is_black_key(70))   # A#4
+	assert_true(OPVRTypes.is_black_key(70))  # A#4
 	assert_false(OPVRTypes.is_black_key(21))  # A0 white
 	var black_count: int = 0
 	for midi_note in range(21, 109):

@@ -7,7 +7,10 @@ var timestamp_us: int = 0
 var bytes: PackedByteArray = PackedByteArray()
 var device_id: String = ""
 
-static func make(p_bytes: PackedByteArray, p_timestamp_us: int, p_device_id: String = "") -> MidiRawPacket:
+
+static func make(
+	p_bytes: PackedByteArray, p_timestamp_us: int, p_device_id: String = ""
+) -> MidiRawPacket:
 	var packet := MidiRawPacket.new()
 	packet.bytes = p_bytes
 	packet.timestamp_us = p_timestamp_us

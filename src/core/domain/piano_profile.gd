@@ -30,8 +30,10 @@ const DEFAULT_BLACK_KEY_OFFSETS: Array[float] = [-0.10, 0.10, -0.13, 0.0, 0.13]
 @export var anchor_position_m: Vector3 = Vector3(0.0, 0.78, -0.50)
 @export var anchor_rotation_deg: Vector3 = Vector3.ZERO
 
+
 func key_count() -> int:
 	return high_midi - low_midi + 1
+
 
 func duplicate_profile() -> PianoProfile:
 	var copy := PianoProfile.new()
@@ -50,6 +52,7 @@ func duplicate_profile() -> PianoProfile:
 	copy.anchor_rotation_deg = anchor_rotation_deg
 	return copy
 
+
 func to_dict() -> Dictionary:
 	return {
 		"schema_version": schema_version,
@@ -64,8 +67,10 @@ func to_dict() -> Dictionary:
 		"black_key_height_m": black_key_height_m,
 		"black_key_offsets": black_key_offsets.duplicate(),
 		"anchor_position_m": [anchor_position_m.x, anchor_position_m.y, anchor_position_m.z],
-		"anchor_rotation_deg": [anchor_rotation_deg.x, anchor_rotation_deg.y, anchor_rotation_deg.z],
+		"anchor_rotation_deg":
+		[anchor_rotation_deg.x, anchor_rotation_deg.y, anchor_rotation_deg.z],
 	}
+
 
 ## Rebuilds a profile from an untyped dictionary (JSON-safe). Missing fields keep
 ## their defaults; unknown fields are ignored for forward compatibility.
@@ -98,15 +103,21 @@ static func from_dict(data: Dictionary) -> PianoProfile:
 			parsed.append(float(value))
 		profile.black_key_offsets = parsed
 	if data.has("anchor_position_m"):
-		profile.anchor_position_m = _vec3_from_json(data["anchor_position_m"], profile.anchor_position_m)
+		profile.anchor_position_m = _vec3_from_json(
+			data["anchor_position_m"], profile.anchor_position_m
+		)
 	if data.has("anchor_rotation_deg"):
-		profile.anchor_rotation_deg = _vec3_from_json(data["anchor_rotation_deg"], profile.anchor_rotation_deg)
+		profile.anchor_rotation_deg = _vec3_from_json(
+			data["anchor_rotation_deg"], profile.anchor_rotation_deg
+		)
 	return profile
+
 
 static func _vec3_from_json(value: Variant, fallback: Vector3) -> Vector3:
 	if value is Array and value.size() == 3:
 		return Vector3(float(value[0]), float(value[1]), float(value[2]))
 	return fallback
+
 
 ## Builds a profile for a keyboard range (e.g. 61-key C2..C7 = 36..96).
 static func for_range(p_name: String, p_low_midi: int, p_high_midi: int) -> PianoProfile:

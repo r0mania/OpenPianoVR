@@ -39,10 +39,12 @@ var joints: PackedVector3Array = PackedVector3Array()
 var joint_valid: PackedByteArray = PackedByteArray()
 var space_id: String = "piano_local"
 
+
 func _init(p_hand_id: int = OPVRTypes.HandId.UNKNOWN, p_timestamp_us: int = 0) -> void:
 	hand_id = p_hand_id
 	timestamp_us = p_timestamp_us
 	_ensure_arrays()
+
 
 func _ensure_arrays() -> void:
 	if joints.size() != JOINT_COUNT:
@@ -50,19 +52,23 @@ func _ensure_arrays() -> void:
 	if joint_valid.size() != JOINT_COUNT:
 		joint_valid.resize(JOINT_COUNT)
 
+
 static func fingertip_index(finger_id: int) -> int:
 	var chain: Array = FINGER_JOINTS.get(finger_id, [])
 	if chain.is_empty():
 		return -1
 	return chain[chain.size() - 1]
 
+
 static func finger_joint_indices(finger_id: int) -> Array:
 	return FINGER_JOINTS.get(finger_id, []).duplicate()
+
 
 func is_joint_valid(joint_index: int) -> bool:
 	if joint_index < 0 or joint_index >= JOINT_COUNT:
 		return false
 	return joint_valid[joint_index] != 0
+
 
 func set_joint(joint_index: int, position: Vector3, valid: bool = true) -> void:
 	if joint_index < 0 or joint_index >= JOINT_COUNT:
@@ -71,10 +77,12 @@ func set_joint(joint_index: int, position: Vector3, valid: bool = true) -> void:
 	joints[joint_index] = position
 	joint_valid[joint_index] = 1 if valid else 0
 
+
 func get_joint(joint_index: int) -> Vector3:
 	if joint_index < 0 or joint_index >= JOINT_COUNT:
 		return Vector3.ZERO
 	return joints[joint_index]
+
 
 func is_fingertip_valid(finger_id: int) -> bool:
 	var tip: int = fingertip_index(finger_id)
@@ -82,11 +90,13 @@ func is_fingertip_valid(finger_id: int) -> bool:
 		return false
 	return is_joint_valid(tip)
 
+
 func get_fingertip(finger_id: int) -> Vector3:
 	var tip: int = fingertip_index(finger_id)
 	if tip < 0:
 		return Vector3.ZERO
 	return joints[tip]
+
 
 ## Convenience helper for tests and simulators: places a fingertip and synthesises
 ## plausible proximal joints behind it along -Y (hand above the keys). Real providers
@@ -118,6 +128,7 @@ func set_fingertip(finger_id: int, tip_pos: Vector3, approach_dir: Vector3 = Vec
 	if not is_joint_valid(JOINT_PALM):
 		set_joint(JOINT_PALM, tip_pos + direction * 0.10, true)
 
+
 ## Unit vector pointing from the penultimate joint to the fingertip (finger axis).
 func get_finger_direction(finger_id: int) -> Vector3:
 	var chain: Array = FINGER_JOINTS.get(finger_id, [])
@@ -131,6 +142,7 @@ func get_finger_direction(finger_id: int) -> Vector3:
 	if delta.length_squared() < 1e-10:
 		return Vector3.DOWN
 	return delta.normalized()
+
 
 ## Total bend across the finger chain in degrees (0 = straight finger).
 func get_finger_flexion_deg(finger_id: int) -> float:
@@ -150,12 +162,14 @@ func get_finger_flexion_deg(finger_id: int) -> float:
 		total += rad_to_deg(acos(cos_angle))
 	return total
 
+
 func get_fingertips() -> Dictionary:
 	var result: Dictionary = {}
 	for finger_id in range(1, FINGER_COUNT + 1):
 		if is_fingertip_valid(finger_id):
 			result[finger_id] = get_fingertip(finger_id)
 	return result
+
 
 func duplicate_hand() -> NormalizedHand:
 	var copy := NormalizedHand.new(hand_id, timestamp_us)

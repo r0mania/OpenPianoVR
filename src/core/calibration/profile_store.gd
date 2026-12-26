@@ -8,8 +8,10 @@ const EXTENSION := ".opvr-piano.json"
 
 var base_dir: String
 
+
 func _init(p_base_dir: String = DEFAULT_DIR) -> void:
 	base_dir = p_base_dir
+
 
 static func sanitize_id(raw_id: String) -> String:
 	var cleaned: String = ""
@@ -21,13 +23,16 @@ static func sanitize_id(raw_id: String) -> String:
 			cleaned += "-"
 	return cleaned.strip_edges()
 
+
 func profile_path(profile_id: String) -> String:
 	return "%s/%s%s" % [base_dir, profile_id, EXTENSION]
+
 
 func _ensure_dir() -> int:
 	if DirAccess.dir_exists_absolute(base_dir):
 		return OK
 	return DirAccess.make_dir_recursive_absolute(base_dir)
+
 
 func save_profile(profile: PianoProfile) -> int:
 	if profile == null:
@@ -50,6 +55,7 @@ func save_profile(profile: PianoProfile) -> int:
 	file.close()
 	return OK
 
+
 func load_profile(profile_id: String) -> PianoProfile:
 	var safe_id: String = sanitize_id(profile_id)
 	if safe_id.is_empty():
@@ -70,6 +76,7 @@ func load_profile(profile_id: String) -> PianoProfile:
 		profile.id = safe_id
 	return profile
 
+
 func list_profile_ids() -> PackedStringArray:
 	var ids := PackedStringArray()
 	if not DirAccess.dir_exists_absolute(base_dir):
@@ -86,6 +93,7 @@ func list_profile_ids() -> PackedStringArray:
 	dir.list_dir_end()
 	ids.sort()
 	return ids
+
 
 func delete_profile(profile_id: String) -> int:
 	var safe_id: String = sanitize_id(profile_id)

@@ -2,8 +2,10 @@ class_name GenericOpenXRProvider
 extends PlatformProvider
 ## Fallback provider for OpenXR-capable devices without a vendor adapter.
 
+
 func get_provider_id() -> String:
 	return "generic_openxr"
+
 
 func get_capabilities() -> PlatformCapabilities:
 	var caps := PlatformCapabilities.new()

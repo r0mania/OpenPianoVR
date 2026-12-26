@@ -4,8 +4,10 @@ extends PlatformProvider
 ## Note: the Meta vendor components of Godot OpenXR Vendors carry Meta SDK terms;
 ## see docs/LICENSE_AUDIT.md before shipping a Meta-targeted build.
 
+
 func get_provider_id() -> String:
 	return "meta_xr"
+
 
 func get_capabilities() -> PlatformCapabilities:
 	var caps := PlatformCapabilities.new()
@@ -14,11 +16,11 @@ func get_capabilities() -> PlatformCapabilities:
 	caps.device_model = "quest3"
 	caps.openxr_status = PlatformCapabilities.STATUS_OFFICIAL
 	caps.hand_tracking_status = PlatformCapabilities.STATUS_OFFICIAL
-	caps.hand_tracking_extension = "XR_EXT_hand_tracking (+ XR_FB_hand_tracking_aim/capsules/mesh via vendors plugin)"
-	caps.hand_tracking_notes = "Native 26-joint hand tracking; fast-motion mode trades jitter for speed. Accuracy on Quest 3 unverified."
+	caps.hand_tracking_extension = "XR_EXT_hand_tracking + XR_FB_* (vendors plugin)"
+	caps.hand_tracking_notes = "26 joints; fast-motion mode trades speed for jitter; accuracy unverified."
 	caps.camera_api = "meta_passthrough_camera_api"
 	caps.camera_status = PlatformCapabilities.STATUS_RESTRICTED
-	caps.camera_notes = "Horizon OS v74+; Camera2 based; not wrapped by Godot OpenXR Vendors — needs custom Android plugin."
+	caps.camera_notes = "Horizon OS v74+; Camera2-based; requires a custom Android plugin."
 	caps.passthrough_status = PlatformCapabilities.STATUS_OFFICIAL
 	caps.environment_depth_status = PlatformCapabilities.STATUS_RESTRICTED
 	caps.spatial_anchors_status = PlatformCapabilities.STATUS_RESTRICTED

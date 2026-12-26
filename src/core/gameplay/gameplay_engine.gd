@@ -47,8 +47,10 @@ var _ignored_uncertain_count: int = 0
 var _ignored_estimated_count: int = 0
 var _stats: Dictionary = {}
 
+
 func _init() -> void:
 	_recompute_stats()
+
 
 func setup(timeline: MusicalTimeline, p_fingering_mode: int = OPVRTypes.FingeringMode.FREE) -> void:
 	_timeline = timeline
@@ -57,8 +59,10 @@ func setup(timeline: MusicalTimeline, p_fingering_mode: int = OPVRTypes.Fingerin
 		_timeline.finalize()
 	reset()
 
+
 func get_timeline() -> MusicalTimeline:
 	return _timeline
+
 
 func reset() -> void:
 	_notes_by_id.clear()
@@ -76,6 +80,7 @@ func reset() -> void:
 			_states[note.id] = "PENDING"
 	_recompute_stats()
 
+
 ## Switches between FREE and GUIDANCE fingering modes and recomputes statistics
 ## for already-judged notes.
 func set_fingering_mode(mode: int) -> void:
@@ -84,15 +89,18 @@ func set_fingering_mode(mode: int) -> void:
 	fingering_mode = mode
 	_recompute_stats()
 
+
 func set_timing_windows(p_perfect_us: int, p_great_us: int, p_good_us: int) -> void:
 	perfect_window_us = maxi(0, p_perfect_us)
 	great_window_us = maxi(perfect_window_us, p_great_us)
 	good_window_us = maxi(great_window_us, p_good_us)
 	_recompute_stats()
 
+
 # ---------------------------------------------------------------------------
 # Detection intake
 # ---------------------------------------------------------------------------
+
 
 ## Feeds one fused detection (from SensorFusionEngine or equivalent).
 ## Returns judgement records that were created or revised.
@@ -114,6 +122,7 @@ func process_detection(detection: NoteDetection) -> Array[JudgementRecord]:
 			pass
 	return out
 
+
 func _handle_note_on(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	match det.status:
 		OPVRTypes.DetectionStatus.CONFIRMED:
@@ -128,6 +137,7 @@ func _handle_note_on(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 			# UNCERTAIN onsets never score.
 			_ignored_uncertain_count += 1
 			_recompute_stats()
+
 
 func _handle_confirmed_on(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	if det.correlates_with_id != 0 and _event_to_note.has(det.correlates_with_id):
@@ -147,8 +157,10 @@ func _handle_confirmed_on(det: NoteDetection, out: Array[JudgementRecord]) -> vo
 				return
 	_judge_fresh(det, out)
 
+
 func _handle_estimated_on(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	_judge_fresh(det, out)
+
 
 func _judge_fresh(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	var note: ScoreNote = _find_pending_candidate(det.midi_note, det.timestamp_us)
@@ -163,6 +175,7 @@ func _judge_fresh(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	out.append(rec)
 	_recompute_stats()
 	judgement_made.emit(rec)
+
 
 func _find_pending_candidate(midi_note: int, timestamp_us: int) -> ScoreNote:
 	var best: ScoreNote = null
@@ -182,6 +195,7 @@ func _find_pending_candidate(midi_note: int, timestamp_us: int) -> ScoreNote:
 		elif abs_error == best_abs and best != null and note.start_us < best.start_us:
 			best = note
 	return best
+
 
 func _create_hit_record(note: ScoreNote, det: NoteDetection) -> JudgementRecord:
 	var rec := JudgementRecord.new()
@@ -212,6 +226,7 @@ func _create_hit_record(note: ScoreNote, det: NoteDetection) -> JudgementRecord:
 		_event_to_note[det.event_id] = note.id
 	return rec
 
+
 func _revise_with_confirmation(rec: JudgementRecord, det: NoteDetection) -> void:
 	var note: ScoreNote = _notes_by_id.get(rec.note_id, null)
 	if note != null:
@@ -232,6 +247,7 @@ func _revise_with_confirmation(rec: JudgementRecord, det: NoteDetection) -> void
 	rec.revision += 1
 	_recompute_stats()
 
+
 func _handle_finger_assigned(det: NoteDetection, out: Array[JudgementRecord]) -> void:
 	if det.correlates_with_id == 0 or not _event_to_note.has(det.correlates_with_id):
 		return
@@ -251,6 +267,7 @@ func _handle_finger_assigned(det: NoteDetection, out: Array[JudgementRecord]) ->
 	out.append(rec)
 	judgement_made.emit(rec)
 
+
 func _grade_for_error(error_us: int) -> int:
 	var abs_error: int = absi(error_us)
 	if abs_error <= perfect_window_us:
@@ -260,6 +277,7 @@ func _grade_for_error(error_us: int) -> int:
 	if abs_error <= good_window_us:
 		return OPVRTypes.JudgementGrade.GOOD
 	return OPVRTypes.JudgementGrade.NONE
+
 
 ## Marks every still-pending note whose Good window has elapsed as MISS.
 ## Returns newly created MISS records.
@@ -296,15 +314,20 @@ func advance_to(now_us: int) -> Array[JudgementRecord]:
 		_recompute_stats()
 	return out
 
+
 # ---------------------------------------------------------------------------
 # Derived state
 # ---------------------------------------------------------------------------
+
 
 func _apply_finger_match(rec: JudgementRecord) -> void:
 	if rec.is_miss():
 		rec.finger_match = OPVRTypes.FingerMatch.NOT_REQUIRED
 		return
-	var has_requirement: bool = rec.required_hand_id != OPVRTypes.HandId.UNKNOWN and rec.required_finger_id != OPVRTypes.FingerId.UNKNOWN
+	var has_requirement: bool = (
+		rec.required_hand_id != OPVRTypes.HandId.UNKNOWN
+		and rec.required_finger_id != OPVRTypes.FingerId.UNKNOWN
+	)
 	if fingering_mode == OPVRTypes.FingeringMode.FREE or not has_requirement:
 		rec.finger_match = OPVRTypes.FingerMatch.NOT_REQUIRED
 	elif rec.hand_id == OPVRTypes.HandId.UNKNOWN or rec.finger_id == OPVRTypes.FingerId.UNKNOWN:
@@ -313,6 +336,7 @@ func _apply_finger_match(rec: JudgementRecord) -> void:
 		rec.finger_match = OPVRTypes.FingerMatch.CORRECT
 	else:
 		rec.finger_match = OPVRTypes.FingerMatch.WRONG
+
 
 func _recompute_stats() -> void:
 	var perfect_count: int = 0
@@ -347,7 +371,10 @@ func _recompute_stats() -> void:
 			_:
 				timing_weight = 0.0
 		var finger_weight: float = 1.0
-		if fingering_mode == OPVRTypes.FingeringMode.GUIDANCE and rec.finger_match == OPVRTypes.FingerMatch.WRONG:
+		if (
+			fingering_mode == OPVRTypes.FingeringMode.GUIDANCE
+			and rec.finger_match == OPVRTypes.FingerMatch.WRONG
+		):
 			finger_weight = WRONG_FINGER_WEIGHT
 		rec.timing_weight = timing_weight
 		rec.finger_weight = finger_weight
@@ -366,16 +393,21 @@ func _recompute_stats() -> void:
 			pending_count += 1
 
 	# Combo follows hit order (judged_at_us, then sequence).
-	ordered.sort_custom(func(a: JudgementRecord, b: JudgementRecord) -> bool:
-		if a.judged_at_us == b.judged_at_us:
-			return a.sequence < b.sequence
-		return a.judged_at_us < b.judged_at_us
+	ordered.sort_custom(
+		func(a: JudgementRecord, b: JudgementRecord) -> bool:
+			if a.judged_at_us == b.judged_at_us:
+				return a.sequence < b.sequence
+			return a.judged_at_us < b.judged_at_us
 	)
 	var combo: int = 0
 	var max_combo: int = 0
 	for rec in ordered:
-		var breaks_combo: bool = rec.is_miss() or (
-			fingering_mode == OPVRTypes.FingeringMode.GUIDANCE and rec.finger_match == OPVRTypes.FingerMatch.WRONG
+		var breaks_combo: bool = (
+			rec.is_miss()
+			or (
+				fingering_mode == OPVRTypes.FingeringMode.GUIDANCE
+				and rec.finger_match == OPVRTypes.FingerMatch.WRONG
+			)
 		)
 		if breaks_combo:
 			combo = 0
@@ -404,17 +436,21 @@ func _recompute_stats() -> void:
 		"ignored_estimated_count": _ignored_estimated_count,
 	}
 
+
 func get_stats() -> Dictionary:
 	return _stats.duplicate(true)
 
+
 func get_record(note_id: int) -> JudgementRecord:
 	return _records.get(note_id, null)
+
 
 func get_records_in_order() -> Array[JudgementRecord]:
 	var result: Array[JudgementRecord] = []
 	for note_id in _record_order:
 		result.append(_records[note_id])
 	return result
+
 
 func get_pending_note_ids() -> Array[int]:
 	var result: Array[int] = []
@@ -423,6 +459,7 @@ func get_pending_note_ids() -> Array[int]:
 			result.append(int(note_id))
 	result.sort()
 	return result
+
 
 func is_note_judged(note_id: int) -> bool:
 	return _records.has(note_id)

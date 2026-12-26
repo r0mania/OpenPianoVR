@@ -11,8 +11,8 @@ const COLOR_FRAME := Color(0.075, 0.085, 0.11)
 const COLOR_FALLBOARD := Color(0.045, 0.05, 0.065)
 const COLOR_ACTIVE_BY_HAND := {
 	0: Color(0.25, 0.9, 0.85),
-	1: Color(0.25, 0.55, 1.0),   # left hand
-	2: Color(1.0, 0.62, 0.22),   # right hand
+	1: Color(0.25, 0.55, 1.0),  # left hand
+	2: Color(1.0, 0.62, 0.22),  # right hand
 }
 const WHITE_VISUAL_GAP_M := 0.0008
 const BLACK_VISUAL_GAP_M := 0.0004
@@ -27,6 +27,7 @@ var _black_material: StandardMaterial3D
 var _frame_material: StandardMaterial3D
 var _active_material_cache: Dictionary = {}
 var _highlights: Dictionary = {}
+
 
 func build(profile: PianoProfile, layout: Array[KeyGeometry]) -> void:
 	_clear()
@@ -69,7 +70,9 @@ func build(profile: PianoProfile, layout: Array[KeyGeometry]) -> void:
 			node.set_meta("base_material", _black_material)
 		else:
 			var thickness: float = 0.03
-			box.size = Vector3(maxf(0.001, key.width() - WHITE_VISUAL_GAP_M), thickness, key.depth())
+			box.size = Vector3(
+				maxf(0.001, key.width() - WHITE_VISUAL_GAP_M), thickness, key.depth()
+			)
 			node.position = Vector3(key.center_x(), -thickness * 0.5, key.center_z())
 			node.material_override = _white_material
 			node.set_meta("base_material", _white_material)
@@ -80,6 +83,7 @@ func build(profile: PianoProfile, layout: Array[KeyGeometry]) -> void:
 		_key_geometry[key.midi_note] = key
 	_highlights.clear()
 
+
 func _clear() -> void:
 	for child in get_children():
 		remove_child(child)
@@ -87,6 +91,7 @@ func _clear() -> void:
 	_key_nodes.clear()
 	_key_geometry.clear()
 	_highlights.clear()
+
 
 func _ensure_materials() -> void:
 	if _white_material != null:
@@ -103,6 +108,7 @@ func _ensure_materials() -> void:
 	_frame_material.albedo_color = COLOR_FRAME
 	_frame_material.roughness = 0.6
 
+
 func _active_material_for(color: Color) -> StandardMaterial3D:
 	var cache_key: String = color.to_html(false)
 	if not _active_material_cache.has(cache_key):
@@ -115,26 +121,33 @@ func _active_material_for(color: Color) -> StandardMaterial3D:
 		_active_material_cache[cache_key] = material
 	return _active_material_cache[cache_key]
 
+
 func get_key_count() -> int:
 	return _key_nodes.size()
+
 
 func get_key_node(midi_note: int) -> MeshInstance3D:
 	return _key_nodes.get(midi_note, null)
 
+
 func get_key_geometry(midi_note: int) -> KeyGeometry:
 	return _key_geometry.get(midi_note, null)
+
 
 func get_profile() -> PianoProfile:
 	return _profile
 
+
 func is_highlighted(midi_note: int) -> bool:
 	return _highlights.has(midi_note)
+
 
 func set_highlight(midi_note: int, color: Color = DEFAULT_HIGHLIGHT_COLOR) -> void:
 	if not _key_nodes.has(midi_note):
 		return
 	_highlights[midi_note] = color
 	(_key_nodes[midi_note] as MeshInstance3D).material_override = _active_material_for(color)
+
 
 func clear_highlight(midi_note: int) -> void:
 	if not _key_nodes.has(midi_note):
@@ -143,10 +156,12 @@ func clear_highlight(midi_note: int) -> void:
 	var node: MeshInstance3D = _key_nodes[midi_note]
 	node.material_override = node.get_meta("base_material")
 
+
 func clear_highlights() -> void:
 	for midi_note in _highlights.keys():
 		clear_highlight(int(midi_note))
 	_highlights.clear()
+
 
 ## Reconciles highlights with a dictionary of { midi_note: Color }.
 func apply_highlights(active: Dictionary) -> void:
@@ -155,6 +170,7 @@ func apply_highlights(active: Dictionary) -> void:
 			clear_highlight(int(midi_note))
 	for midi_note in active.keys():
 		set_highlight(int(midi_note), active[midi_note])
+
 
 func get_highlighted_notes() -> Array[int]:
 	var notes: Array[int] = []

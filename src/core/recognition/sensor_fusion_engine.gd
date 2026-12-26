@@ -36,27 +36,34 @@ var _midi_voices: Dictionary = {}
 ## midi_note -> active provisional non-MIDI voice dictionary
 var _provisional: Dictionary = {}
 
+
 func reset() -> void:
 	_next_event_id = 1
 	_midi_voices.clear()
 	_provisional.clear()
 
+
 func get_provisional_count() -> int:
 	return _provisional.size()
+
 
 func get_midi_voice_count() -> int:
 	return _midi_voices.size()
 
+
 func is_midi_voice_active(midi_note: int) -> bool:
 	return _midi_voices.has(midi_note)
 
+
 func is_provisional_active(midi_note: int) -> bool:
 	return _provisional.has(midi_note)
+
 
 func _allocate_event_id() -> int:
 	var value: int = _next_event_id
 	_next_event_id += 1
 	return value
+
 
 func ingest_many(detections: Array) -> Array[NoteDetection]:
 	var out: Array[NoteDetection] = []
@@ -64,6 +71,7 @@ func ingest_many(detections: Array) -> Array[NoteDetection]:
 		if detection is NoteDetection:
 			out.append_array(ingest(detection))
 	return out
+
 
 ## Ingests one detection. Returns zero or more resolved output events.
 func ingest(det: NoteDetection) -> Array[NoteDetection]:
@@ -85,15 +93,18 @@ func ingest(det: NoteDetection) -> Array[NoteDetection]:
 			out.append(passthrough)
 	return out
 
+
 # ---------------------------------------------------------------------------
 # Note On
 # ---------------------------------------------------------------------------
+
 
 func _on_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void:
 	if det.source == OPVRTypes.DetectionSource.MIDI:
 		_on_midi_note_on(det, out)
 	else:
 		_on_non_midi_note_on(det, out)
+
 
 func _on_midi_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void:
 	var note: int = det.midi_note
@@ -118,10 +129,15 @@ func _on_midi_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void:
 		var prov: Dictionary = _provisional[note]
 		var delta: int = det.timestamp_us - int(prov["timestamp_us"])
 		if absi(delta) <= correlation_window_us:
-			var all_sources: Array[int] = _merge_sources(prov["sources"], [OPVRTypes.DetectionSource.MIDI])
+			var all_sources: Array[int] = _merge_sources(
+				prov["sources"], [OPVRTypes.DetectionSource.MIDI]
+			)
 			confirmed.correlates_with_id = int(prov["event_id"])
 			confirmed.corroborating_sources = all_sources
-			if int(prov["hand_id"]) != OPVRTypes.HandId.UNKNOWN and int(prov["finger_id"]) != OPVRTypes.FingerId.UNKNOWN:
+			if (
+				int(prov["hand_id"]) != OPVRTypes.HandId.UNKNOWN
+				and int(prov["finger_id"]) != OPVRTypes.FingerId.UNKNOWN
+			):
 				confirmed.hand_id = int(prov["hand_id"])
 				confirmed.finger_id = int(prov["finger_id"])
 				confirmed.finger_confidence = float(prov["finger_confidence"])
@@ -145,6 +161,7 @@ func _on_midi_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void:
 		_midi_voices.erase(note)
 	_midi_voices[note] = voice
 	out.append(confirmed)
+
 
 func _on_non_midi_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void:
 	var note: int = det.midi_note
@@ -223,12 +240,18 @@ func _on_non_midi_note_on(det: NoteDetection, out: Array[NoteDetection]) -> void
 	_provisional[note] = created
 	out.append(output)
 
-func _merge_into_provisional(prov: Dictionary, det: NoteDetection, out: Array[NoteDetection]) -> void:
+
+func _merge_into_provisional(
+	prov: Dictionary, det: NoteDetection, out: Array[NoteDetection]
+) -> void:
 	var note: int = det.midi_note
 	var sources: Array[int] = prov["sources"]
 	var qualified: Array[int] = prov["qualified_sources"]
 	var is_new_source: bool = not sources.has(det.source)
-	var detection_qualified: bool = _qualifies_for_corroboration(det) and _non_midi_status(det) != OPVRTypes.DetectionStatus.UNCERTAIN
+	var detection_qualified: bool = (
+		_qualifies_for_corroboration(det)
+		and _non_midi_status(det) != OPVRTypes.DetectionStatus.UNCERTAIN
+	)
 	prov["confidence"] = maxf(float(prov["confidence"]), det.confidence)
 	if is_new_source:
 		sources.append(det.source)
@@ -252,8 +275,9 @@ func _merge_into_provisional(prov: Dictionary, det: NoteDetection, out: Array[No
 			finger_changed = true
 
 	var previous_status: int = int(prov["status"])
-	var can_confirm: bool = allow_non_midi_confirmation and (
-		int(prov["qualified_sources"].size()) >= min_non_midi_sources_for_confirmation
+	var can_confirm: bool = (
+		allow_non_midi_confirmation
+		and (int(prov["qualified_sources"].size()) >= min_non_midi_sources_for_confirmation)
 	)
 	if can_confirm and previous_status != OPVRTypes.DetectionStatus.CONFIRMED:
 		var confirmed: NoteDetection = det.clone()
@@ -268,7 +292,9 @@ func _merge_into_provisional(prov: Dictionary, det: NoteDetection, out: Array[No
 		confirmed.hand_id = int(prov["hand_id"])
 		confirmed.finger_id = int(prov["finger_id"])
 		confirmed.finger_confidence = float(prov["finger_confidence"])
-		confirmed.key_index = int(prov["key_index"]) if int(prov["key_index"]) >= 0 else det.key_index
+		confirmed.key_index = (
+			int(prov["key_index"]) if int(prov["key_index"]) >= 0 else det.key_index
+		)
 		confirmed.corroborating_sources = _merge_sources(prov["qualified_sources"], [])
 		confirmed.reason = "non_midi_corroboration"
 		prov["event_id"] = confirmed.event_id
@@ -296,6 +322,7 @@ func _merge_into_provisional(prov: Dictionary, det: NoteDetection, out: Array[No
 		assign.corroborating_sources = _merge_sources(sources, [])
 		out.append(assign)
 
+
 func _on_note_off(det: NoteDetection, out: Array[NoteDetection]) -> void:
 	var note: int = det.midi_note
 	if det.source == OPVRTypes.DetectionSource.MIDI:
@@ -314,7 +341,10 @@ func _on_note_off(det: NoteDetection, out: Array[NoteDetection]) -> void:
 		released.finger_id = int(voice["finger_id"])
 		released.finger_confidence = float(voice["finger_confidence"])
 		var sources: Array[int] = [OPVRTypes.DetectionSource.MIDI]
-		if bool(voice["finger_assigned"]) and int(voice["finger_source"]) != OPVRTypes.DetectionSource.UNKNOWN:
+		if (
+			bool(voice["finger_assigned"])
+			and int(voice["finger_source"]) != OPVRTypes.DetectionSource.UNKNOWN
+		):
 			sources = _merge_sources(sources, [int(voice["finger_source"])])
 		released.corroborating_sources = sources
 		released.reason = det.reason if not det.reason.is_empty() else "midi_note_off"
@@ -347,16 +377,21 @@ func _on_note_off(det: NoteDetection, out: Array[NoteDetection]) -> void:
 		release.status = OPVRTypes.DetectionStatus.UNCERTAIN
 	elif int(prov["status"]) == OPVRTypes.DetectionStatus.CONFIRMED:
 		release.status = OPVRTypes.DetectionStatus.CONFIRMED
-	elif det.status == OPVRTypes.DetectionStatus.ESTIMATED or det.status == OPVRTypes.DetectionStatus.CONFIRMED:
+	elif (
+		det.status == OPVRTypes.DetectionStatus.ESTIMATED
+		or det.status == OPVRTypes.DetectionStatus.CONFIRMED
+	):
 		release.status = OPVRTypes.DetectionStatus.ESTIMATED
 	else:
 		release.status = det.status
 	_provisional.erase(note)
 	out.append(release)
 
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 func _non_midi_status(det: NoteDetection) -> int:
 	# Non-MIDI sources cannot self-confirm; cap incoming status at ESTIMATED.
@@ -364,12 +399,14 @@ func _non_midi_status(det: NoteDetection) -> int:
 		return OPVRTypes.DetectionStatus.UNCERTAIN
 	return OPVRTypes.DetectionStatus.ESTIMATED
 
+
 func _qualifies_for_corroboration(det: NoteDetection) -> bool:
 	if det.confidence < min_corroboration_confidence:
 		return false
 	if det.source == OPVRTypes.DetectionSource.UNKNOWN:
 		return false
 	return true
+
 
 static func _merge_sources(a: Array, b: Array) -> Array[int]:
 	var result: Array[int] = []

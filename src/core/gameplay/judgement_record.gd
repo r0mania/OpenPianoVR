@@ -27,18 +27,30 @@ var finger_weight: float = 0.0
 var weight: float = 0.0
 var velocity: int = 0
 
+
 func is_miss() -> bool:
 	return grade == OPVRTypes.JudgementGrade.MISS
+
 
 func is_hit() -> bool:
 	return grade != OPVRTypes.JudgementGrade.NONE and grade != OPVRTypes.JudgementGrade.MISS
 
+
 func describe() -> String:
-	return "note=%d midi=%d %s err=%+.1fms finger=%s(%s) %s rev=%d" % [
-		note_id, midi_note, OPVRTypes.grade_name(grade), float(timing_error_us) / 1000.0,
-		OPVRTypes.finger_label(hand_id, finger_id), OPVRTypes.finger_match_name(finger_match),
-		OPVRTypes.status_name(detection_status), revision
-	]
+	return (
+		"note=%d midi=%d %s err=%+.1fms finger=%s(%s) %s rev=%d"
+		% [
+			note_id,
+			midi_note,
+			OPVRTypes.grade_name(grade),
+			float(timing_error_us) / 1000.0,
+			OPVRTypes.finger_label(hand_id, finger_id),
+			OPVRTypes.finger_match_name(finger_match),
+			OPVRTypes.status_name(detection_status),
+			revision
+		]
+	)
+
 
 func to_dict() -> Dictionary:
 	return {

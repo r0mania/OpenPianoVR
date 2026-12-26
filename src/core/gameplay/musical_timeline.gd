@@ -5,8 +5,10 @@ extends RefCounted
 var title: String = ""
 var notes: Array[ScoreNote] = []
 
+
 func add_note(note: ScoreNote) -> void:
 	notes.append(note)
+
 
 ## Sorts notes by start time then pitch and assigns stable ids where missing.
 ## Ids are unique within the timeline.
@@ -14,12 +16,13 @@ func finalize() -> void:
 	for note in notes:
 		if note.duration_us < 0:
 			note.duration_us = 0
-	notes.sort_custom(func(a: ScoreNote, b: ScoreNote) -> bool:
-		if a.start_us == b.start_us:
-			if a.midi_note == b.midi_note:
-				return a.id < b.id
-			return a.midi_note < b.midi_note
-		return a.start_us < b.start_us
+	notes.sort_custom(
+		func(a: ScoreNote, b: ScoreNote) -> bool:
+			if a.start_us == b.start_us:
+				if a.midi_note == b.midi_note:
+					return a.id < b.id
+				return a.midi_note < b.midi_note
+			return a.start_us < b.start_us
 	)
 	var used_ids: Dictionary = {}
 	for note in notes:
@@ -30,8 +33,10 @@ func finalize() -> void:
 			note.id = max_id + 1
 		used_ids[note.id] = true
 
+
 func note_count() -> int:
 	return notes.size()
+
 
 func duration_us() -> int:
 	var end: int = 0
@@ -39,11 +44,13 @@ func duration_us() -> int:
 		end = maxi(end, note.end_us())
 	return end
 
+
 func get_note(note_id: int) -> ScoreNote:
 	for note in notes:
 		if note.id == note_id:
 			return note
 	return null
+
 
 func notes_starting_between(from_us: int, to_us: int) -> Array[ScoreNote]:
 	var result: Array[ScoreNote] = []
@@ -51,6 +58,7 @@ func notes_starting_between(from_us: int, to_us: int) -> Array[ScoreNote]:
 		if note.start_us >= from_us and note.start_us <= to_us:
 			result.append(note)
 	return result
+
 
 func get_midi_range() -> Vector2i:
 	if notes.is_empty():
@@ -61,6 +69,7 @@ func get_midi_range() -> Vector2i:
 		low = mini(low, note.midi_note)
 		high = maxi(high, note.midi_note)
 	return Vector2i(low, high)
+
 
 ## Builds a timeline from dictionaries:
 ## { "midi_note": int, "start_us": int, "duration_us": int,
@@ -74,11 +83,13 @@ static func from_note_list(entries: Array, p_title: String = "") -> MusicalTimel
 	timeline.finalize()
 	return timeline
 
+
 func to_dict() -> Dictionary:
 	var note_dicts: Array = []
 	for note in notes:
 		note_dicts.append(note.to_dict())
 	return {"title": title, "notes": note_dicts}
+
 
 static func from_dict(data: Dictionary) -> MusicalTimeline:
 	var timeline := MusicalTimeline.new()
@@ -90,6 +101,7 @@ static func from_dict(data: Dictionary) -> MusicalTimeline:
 				timeline.add_note(ScoreNote.from_dict(entry))
 	timeline.finalize()
 	return timeline
+
 
 ## Returns validation warnings for timeline consistency (empty = clean).
 func validate() -> PackedStringArray:

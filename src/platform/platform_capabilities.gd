@@ -15,8 +15,11 @@ const STATUS_EXPERIMENTAL := "Experimental"
 const STATUS_NOT_AVAILABLE := "Not available"
 const STATUS_NOT_VERIFIED := "Not yet verified"
 const ALL_STATUSES: Array[String] = [
-	"Officially supported", "Supported with restrictions", "Experimental",
-	"Not available", "Not yet verified",
+	"Officially supported",
+	"Supported with restrictions",
+	"Experimental",
+	"Not available",
+	"Not yet verified",
 ]
 
 var provider_id: String = "generic_openxr"
@@ -43,10 +46,20 @@ var audio_output_status: String = STATUS_NOT_VERIFIED
 ## real device test is recorded in docs/testing/hardware-test-log.md.
 var app_verified_on_device: bool = false
 
+
 func describe() -> String:
-	return "%s (%s): hand tracking = %s, camera = %s, USB MIDI = %s, BLE MIDI = %s" % [
-		display_name, device_model, hand_tracking_status, camera_status, usb_midi_status, ble_midi_status
-	]
+	return (
+		"%s (%s): hand tracking = %s, camera = %s, USB MIDI = %s, BLE MIDI = %s"
+		% [
+			display_name,
+			device_model,
+			hand_tracking_status,
+			camera_status,
+			usb_midi_status,
+			ble_midi_status
+		]
+	)
+
 
 func to_dict() -> Dictionary:
 	return {

@@ -1,6 +1,7 @@
 extends TestCase
 ## Tests for the placeholder wavetable PianoSynth (pure DSP, headless).
 
+
 func _rms(samples: PackedFloat32Array) -> float:
 	if samples.is_empty():
 		return 0.0
@@ -9,11 +10,13 @@ func _rms(samples: PackedFloat32Array) -> float:
 		sum += value * value
 	return sqrt(sum / float(samples.size()))
 
+
 func _max_abs(samples: PackedFloat32Array) -> float:
 	var peak: float = 0.0
 	for value in samples:
 		peak = maxf(peak, absf(value))
 	return peak
+
 
 func _autocorrelation(samples: PackedFloat32Array, start: int, lag: int, window: int) -> float:
 	var num: float = 0.0
@@ -29,6 +32,7 @@ func _autocorrelation(samples: PackedFloat32Array, start: int, lag: int, window:
 		return 0.0
 	return num / sqrt(den_a * den_b)
 
+
 func test_silence_before_any_note() -> void:
 	var synth := PianoSynth.new()
 	assert_false(synth.is_active())
@@ -37,6 +41,7 @@ func test_silence_before_any_note() -> void:
 	assert_almost_eq(_max_abs(block), 0.0, 0.000001)
 	assert_eq(synth.get_voice_count(), 0)
 	assert_eq(synth.mix_block(0).size(), 0)
+
 
 func test_note_on_produces_bounded_audio_and_voice() -> void:
 	var synth := PianoSynth.new()
@@ -53,6 +58,7 @@ func test_note_on_produces_bounded_audio_and_voice() -> void:
 	assert_eq(stereo.size(), 128)
 	for i in range(128):
 		assert_almost_eq(stereo[i].x, stereo[i].y, 0.0000001)
+
 
 func test_pitch_is_correct_for_a4() -> void:
 	var synth := PianoSynth.new()
@@ -72,19 +78,20 @@ func test_pitch_is_correct_for_a4() -> void:
 	var synth_high := PianoSynth.new()
 	synth_high.note_on(81, 110)
 	var block_high: PackedFloat32Array = synth_high.mix_block(4096)
-	var corr_high_50: float = _autocorrelation(block_high, 512, 50, 1024)   # one period
-	var corr_high_25: float = _autocorrelation(block_high, 512, 25, 1024)   # half period
+	var corr_high_50: float = _autocorrelation(block_high, 512, 50, 1024)  # one period
+	var corr_high_25: float = _autocorrelation(block_high, 512, 25, 1024)  # half period
 	assert_gt(corr_high_50, 0.9)
 	assert_lt(corr_high_25, 0.2, "half-period lag of A5 must not correlate like a full period")
 	assert_gt(corr_high_50, corr_high_25 + 0.3)
+
 
 func test_natural_decay_reduces_amplitude() -> void:
 	var synth := PianoSynth.new()
 	synth.note_on(60, 120)
 	var early: PackedFloat32Array = synth.mix_block(2205)  # 50 ms
-	synth.mix_block(22050)                                 # + 0.5 s
-	synth.mix_block(22050)                                 # + 0.5 s
-	var late: PackedFloat32Array = synth.mix_block(4410)   # 1.55 s total
+	synth.mix_block(22050)  # + 0.5 s
+	synth.mix_block(22050)  # + 0.5 s
+	var late: PackedFloat32Array = synth.mix_block(4410)  # 1.55 s total
 	var rms_early: float = _rms(early)
 	var rms_late: float = _rms(late)
 	assert_gt(rms_early, 0.005)
@@ -93,6 +100,7 @@ func test_natural_decay_reduces_amplitude() -> void:
 	assert_eq(synth.get_voice_count(), 1, "note still sounds 1.5 s after onset")
 	# High notes decay faster than low notes.
 	assert_gt(PianoSynth.decay_rate_for_note(96), PianoSynth.decay_rate_for_note(36))
+
 
 func test_note_off_releases_and_frees_voice() -> void:
 	var synth := PianoSynth.new()
@@ -108,6 +116,7 @@ func test_note_off_releases_and_frees_voice() -> void:
 	synth.note_off(60)
 	assert_false(synth.is_active())
 
+
 func test_sustain_pedal_holds_released_notes() -> void:
 	var held := PianoSynth.new()
 	var normal := PianoSynth.new()
@@ -116,9 +125,9 @@ func test_sustain_pedal_holds_released_notes() -> void:
 	normal.note_on(60, 120)
 	held.mix_block(2205)
 	normal.mix_block(2205)
-	held.note_off(60)    # key released while pedal down
+	held.note_off(60)  # key released while pedal down
 	normal.note_off(60)
-	held.mix_block(8820)    # 200 ms later
+	held.mix_block(8820)  # 200 ms later
 	normal.mix_block(8820)
 	var held_late: PackedFloat32Array = held.mix_block(2205)
 	var normal_late: PackedFloat32Array = normal.mix_block(2205)
@@ -143,6 +152,7 @@ func test_sustain_pedal_holds_released_notes() -> void:
 	assert_false(pedal.is_active())
 	assert_false(pedal.is_sustain_down())
 
+
 func test_velocity_zero_and_invalid_notes() -> void:
 	var synth := PianoSynth.new()
 	synth.note_on(60, 100)
@@ -163,6 +173,7 @@ func test_velocity_zero_and_invalid_notes() -> void:
 	var quiet_block: PackedFloat32Array = quiet.mix_block(2048)
 	var loud_block: PackedFloat32Array = loud.mix_block(2048)
 	assert_gt(_rms(loud_block), _rms(quiet_block) * 2.0)
+
 
 func test_polyphony_cap_and_no_clipping() -> void:
 	var synth := PianoSynth.new()

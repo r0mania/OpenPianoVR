@@ -48,16 +48,20 @@ var _profile: PianoProfile = null
 var _layout: Array[KeyGeometry] = []
 var _states: Dictionary = {}
 
+
 func configure(profile: PianoProfile, layout: Array[KeyGeometry]) -> void:
 	_profile = profile
 	_layout = layout
 	reset()
 
+
 func is_configured() -> bool:
 	return _profile != null and not _layout.is_empty()
 
+
 func reset() -> void:
 	_states.clear()
+
 
 ## Number of contacts currently held, including presses temporarily held through
 ## occlusion (ContactState.PRESSED or OCCLUDED).
@@ -69,6 +73,7 @@ func get_active_press_count() -> int:
 			count += 1
 	return count
 
+
 ## Returns a copy of the tracking state for one finger (for diagnostics/tests).
 func get_finger_state(hand_id: int, finger_id: int) -> Dictionary:
 	var key: String = _finger_key(hand_id, finger_id)
@@ -76,11 +81,14 @@ func get_finger_state(hand_id: int, finger_id: int) -> Dictionary:
 		return {}
 	return (_states[key] as Dictionary).duplicate(true)
 
+
 func get_all_states() -> Dictionary:
 	return _states.duplicate(true)
 
+
 static func _finger_key(hand_id: int, finger_id: int) -> String:
 	return "%d:%d" % [hand_id, finger_id]
+
 
 func _ensure_state(hand_id: int, finger_id: int) -> Dictionary:
 	var key: String = _finger_key(hand_id, finger_id)
@@ -105,6 +113,7 @@ func _ensure_state(hand_id: int, finger_id: int) -> Dictionary:
 		}
 	return _states[key]
 
+
 func _find_candidate_key(tip: Vector3) -> KeyGeometry:
 	if _layout.is_empty():
 		return null
@@ -113,12 +122,25 @@ func _find_candidate_key(tip: Vector3) -> KeyGeometry:
 	if tol <= 0.0:
 		return PianoCalibrationEngine.find_key_at(_layout, tip.x, tip.z)
 	for key in _layout:
-		if key.is_black and tip.x >= key.x_min - tol and tip.x <= key.x_max + tol and tip.z >= key.z_min - tol and tip.z <= key.z_max + tol:
+		if (
+			key.is_black
+			and tip.x >= key.x_min - tol
+			and tip.x <= key.x_max + tol
+			and tip.z >= key.z_min - tol
+			and tip.z <= key.z_max + tol
+		):
 			return key
 	for key in _layout:
-		if not key.is_black and tip.x >= key.x_min - tol and tip.x <= key.x_max + tol and tip.z >= key.z_min - tol and tip.z <= key.z_max + tol:
+		if (
+			not key.is_black
+			and tip.x >= key.x_min - tol
+			and tip.x <= key.x_max + tol
+			and tip.z >= key.z_min - tol
+			and tip.z <= key.z_max + tol
+		):
 			return key
 	return null
+
 
 ## Processes one tracking tick. Returns NoteDetection events in chronological order
 ## (all share the frame timestamp). Never emits CONFIRMED events.
@@ -152,6 +174,7 @@ func evaluate(frame: HandFrame, timestamp_us: int) -> Array[NoteDetection]:
 		_process_unreliable_finger(st, timestamp_us, events)
 	return events
 
+
 func _is_tracking_reliable(hand: NormalizedHand, finger_id: int) -> bool:
 	if not hand.tracked:
 		return false
@@ -160,6 +183,7 @@ func _is_tracking_reliable(hand: NormalizedHand, finger_id: int) -> bool:
 	if hand.confidence_available and hand.confidence < min_tracking_confidence:
 		return false
 	return true
+
 
 func _process_unreliable_finger(st: Dictionary, now_us: int, events: Array[NoteDetection]) -> void:
 	var state: int = int(st["state"])
@@ -172,7 +196,9 @@ func _process_unreliable_finger(st: Dictionary, now_us: int, events: Array[NoteD
 	if state == ContactState.OCCLUDED:
 		var elapsed: int = now_us - int(st["occluded_since_us"])
 		if elapsed >= occlusion_grace_us:
-			_emit_release(st, events, now_us, OPVRTypes.DetectionStatus.UNCERTAIN, 0.15, "tracking_lost")
+			_emit_release(
+				st, events, now_us, OPVRTypes.DetectionStatus.UNCERTAIN, 0.15, "tracking_lost"
+			)
 			_reset_state_after_release(st)
 		return
 	# IDLE / APPROACHING: nothing to emit, just forget transient approach data.
@@ -183,7 +209,10 @@ func _process_unreliable_finger(st: Dictionary, now_us: int, events: Array[NoteD
 	st["velocity_y_mps"] = 0.0
 	st["last_tip_valid"] = false
 
-func _process_tracked_finger(st: Dictionary, hand: NormalizedHand, finger_id: int, now_us: int, events: Array[NoteDetection]) -> void:
+
+func _process_tracked_finger(
+	st: Dictionary, hand: NormalizedHand, finger_id: int, now_us: int, events: Array[NoteDetection]
+) -> void:
 	var tip: Vector3 = hand.get_fingertip(finger_id)
 	var state: int = int(st["state"])
 	var dt_us: int = 0
@@ -207,7 +236,10 @@ func _process_tracked_finger(st: Dictionary, hand: NormalizedHand, finger_id: in
 	var key: KeyGeometry = _find_candidate_key(tip)
 	var vy: float = 0.0
 	if dt_us > 0 and dt_us <= max_dt_us:
-		var raw_vy: float = (tip.y - (st["last_tip"] as Vector3).y) / (float(dt_us) / float(OPVRTypes.US_PER_SECOND))
+		var raw_vy: float = (
+			(tip.y - (st["last_tip"] as Vector3).y)
+			/ (float(dt_us) / float(OPVRTypes.US_PER_SECOND))
+		)
 		raw_vy = clampf(raw_vy, -3.0, 3.0)
 		var previous_vy: float = float(st["velocity_y_mps"])
 		vy = lerpf(previous_vy, raw_vy, velocity_smoothing)
@@ -219,21 +251,34 @@ func _process_tracked_finger(st: Dictionary, hand: NormalizedHand, finger_id: in
 	# Handle recovery from occlusion first.
 	if state == ContactState.OCCLUDED:
 		var pressed_midi: int = int(st["key_midi"])
-		if key != null and key.midi_note == pressed_midi and (tip.y - key.top_y) <= press_exit_distance_m:
+		if (
+			key != null
+			and key.midi_note == pressed_midi
+			and (tip.y - key.top_y) <= press_exit_distance_m
+		):
 			# Finger reappeared still on the same key: resume the existing press.
 			st["state"] = ContactState.PRESSED
 			st["occluded_since_us"] = 0
 			st["confidence"] = _press_confidence(tip.y - key.top_y, 0.0, hand)
 			return
 		# Released or moved elsewhere while occluded.
-		_emit_release(st, events, now_us, OPVRTypes.DetectionStatus.ESTIMATED, 0.5, "released_after_occlusion")
+		_emit_release(
+			st, events, now_us, OPVRTypes.DetectionStatus.ESTIMATED, 0.5, "released_after_occlusion"
+		)
 		_reset_state_after_release(st)
 		state = ContactState.IDLE
 
 	# Finger left the keyboard footprint.
 	if key == null:
 		if state == ContactState.PRESSED:
-			_emit_release(st, events, now_us, OPVRTypes.DetectionStatus.ESTIMATED, _release_confidence(st), "left_key_zone")
+			_emit_release(
+				st,
+				events,
+				now_us,
+				OPVRTypes.DetectionStatus.ESTIMATED,
+				_release_confidence(st),
+				"left_key_zone"
+			)
 		_reset_state_after_release(st)
 		st["state"] = ContactState.IDLE if tip.y > hover_distance_m else ContactState.APPROACHING
 		return
@@ -245,15 +290,31 @@ func _process_tracked_finger(st: Dictionary, hand: NormalizedHand, finger_id: in
 	if state == ContactState.PRESSED:
 		if key.midi_note == int(st["key_midi"]):
 			if clearance >= press_exit_distance_m:
-				_emit_release(st, events, now_us, OPVRTypes.DetectionStatus.ESTIMATED, _release_confidence(st), "lifted")
+				_emit_release(
+					st,
+					events,
+					now_us,
+					OPVRTypes.DetectionStatus.ESTIMATED,
+					_release_confidence(st),
+					"lifted"
+				)
 				_reset_state_after_release(st)
-				st["state"] = ContactState.APPROACHING if clearance <= hover_distance_m else ContactState.IDLE
+				st["state"] = (
+					ContactState.APPROACHING if clearance <= hover_distance_m else ContactState.IDLE
+				)
 				return
 			st["confidence"] = _press_confidence(clearance, vy, hand)
 			return
 		# Slid onto a different key without lifting: release the old one and require a
 		# fresh press criterion for the new key.
-		_emit_release(st, events, now_us, OPVRTypes.DetectionStatus.ESTIMATED, _release_confidence(st), "slid_to_other_key")
+		_emit_release(
+			st,
+			events,
+			now_us,
+			OPVRTypes.DetectionStatus.ESTIMATED,
+			_release_confidence(st),
+			"slid_to_other_key"
+		)
 		_reset_state_after_release(st)
 		# Lateral sliding is not a downward strike: clear residual vertical velocity
 		# so the destination key requires deep contact or a fresh dwell.
@@ -306,7 +367,15 @@ func _process_tracked_finger(st: Dictionary, hand: NormalizedHand, finger_id: in
 	st["state"] = ContactState.APPROACHING if clearance <= hover_distance_m else ContactState.IDLE
 	st["confidence"] = 0.0
 
-func _emit_release(st: Dictionary, events: Array[NoteDetection], now_us: int, status: int, confidence: float, reason: String) -> void:
+
+func _emit_release(
+	st: Dictionary,
+	events: Array[NoteDetection],
+	now_us: int,
+	status: int,
+	confidence: float,
+	reason: String
+) -> void:
 	var det := NoteDetection.new()
 	det.event_type = OPVRTypes.NoteEventType.NOTE_OFF
 	det.timestamp_us = now_us
@@ -322,6 +391,7 @@ func _emit_release(st: Dictionary, events: Array[NoteDetection], now_us: int, st
 	det.reason = reason
 	events.append(det)
 
+
 func _reset_state_after_release(st: Dictionary) -> void:
 	st["state"] = ContactState.IDLE
 	st["key_midi"] = -1
@@ -333,12 +403,16 @@ func _reset_state_after_release(st: Dictionary) -> void:
 	st["press_velocity_mps"] = 0.0
 	st["confidence"] = 0.0
 
+
 func _press_confidence(clearance: float, vy: float, hand: NormalizedHand) -> float:
-	var depth_term: float = clampf(1.0 - maxf(clearance, 0.0) / maxf(press_enter_distance_m, 0.0001), 0.0, 1.0)
+	var depth_term: float = clampf(
+		1.0 - maxf(clearance, 0.0) / maxf(press_enter_distance_m, 0.0001), 0.0, 1.0
+	)
 	var speed_term: float = clampf(-vy / maxf(min_press_speed_mps * 8.0, 0.0001), 0.0, 1.0)
 	var track_term: float = clampf(hand.confidence, 0.0, 1.0) if hand.confidence_available else 0.6
 	var confidence: float = 0.40 + 0.25 * depth_term + 0.20 * speed_term + 0.15 * track_term
 	return clampf(confidence, 0.05, max_confidence)
+
 
 func _release_confidence(st: Dictionary) -> float:
 	return clampf(float(st.get("confidence", 0.5)), 0.3, max_confidence)

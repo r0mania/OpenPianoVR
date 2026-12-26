@@ -21,8 +21,10 @@ var _piano_root: Node3D = null
 var _profile: PianoProfile = null
 var _calibration_count: int = 0
 
+
 func _ready() -> void:
 	_assert_not_camera_ancestor()
+
 
 func _assert_not_camera_ancestor() -> bool:
 	var node: Node = self
@@ -33,15 +35,19 @@ func _assert_not_camera_ancestor() -> bool:
 		node = node.get_parent()
 	return true
 
+
 func set_reference_space_mode(mode: String) -> void:
 	reference_space_mode = mode
+
 
 func get_reference_space_mode() -> String:
 	return reference_space_mode
 
+
 ## World-locked by construction: the anchor never follows the camera.
 func is_world_locked() -> bool:
 	return true
+
 
 ## Attaches the piano root beneath this anchor. The root keeps its own fixed
 ## piano-local coordinate system; it must not be used as a camera child.
@@ -55,8 +61,10 @@ func attach_piano_root(root: Node3D) -> void:
 	if _profile != null and _piano_root is Node3D:
 		(_piano_root as Node3D).transform = PianoCalibrationEngine.keyboard_transform(_profile)
 
+
 func get_piano_root() -> Node3D:
 	return _piano_root
+
 
 ## Applies a calibration profile. This is the ONLY place the piano transform changes.
 func apply_profile(profile: PianoProfile) -> void:
@@ -68,17 +76,21 @@ func apply_profile(profile: PianoProfile) -> void:
 	else:
 		calibration_applied.emit("")
 
+
 func get_profile() -> PianoProfile:
 	return _profile
 
+
 func get_calibration_count() -> int:
 	return _calibration_count
+
 
 ## Piano-local point -> world point, through the stable anchor transform.
 func piano_to_world(local_point: Vector3) -> Vector3:
 	if _piano_root == null:
 		return local_point
 	return _piano_root.global_transform * local_point
+
 
 ## World point -> piano-local point, through the stable anchor transform.
 func world_to_piano(world_point: Vector3) -> Vector3:

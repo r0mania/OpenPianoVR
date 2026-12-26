@@ -1,6 +1,7 @@
 extends TestCase
 ## Tests for MidiInputEngine using MockMidiBackend (no hardware required).
 
+
 func _setup() -> Array:
 	var backend := MockMidiBackend.new()
 	backend.add_device("usb-1", "Digital Piano 88", OPVRTypes.Transport.USB)
@@ -8,14 +9,21 @@ func _setup() -> Array:
 	var engine := MidiInputEngine.new(backend)
 	return [backend, engine]
 
+
 func test_discovery_selection_and_connection() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
 	var engine: MidiInputEngine = pair[1]
 	var events: Array[String] = []
-	engine.device_attached.connect(func(device: MidiDeviceDescriptor) -> void: events.append("attached:" + device.id))
-	engine.device_opened.connect(func(device: MidiDeviceDescriptor) -> void: events.append("opened:" + device.id))
-	engine.devices_changed.connect(func(devices: Array) -> void: events.append("changed:%d" % devices.size()))
+	engine.device_attached.connect(
+		func(device: MidiDeviceDescriptor) -> void: events.append("attached:" + device.id)
+	)
+	engine.device_opened.connect(
+		func(device: MidiDeviceDescriptor) -> void: events.append("opened:" + device.id)
+	)
+	engine.devices_changed.connect(
+		func(devices: Array) -> void: events.append("changed:%d" % devices.size())
+	)
 	engine.refresh_devices()
 	assert_eq(engine.get_devices().size(), 2)
 	assert_has(events, "attached:usb-1")
@@ -41,6 +49,7 @@ func test_discovery_selection_and_connection() -> void:
 	var count_before: int = events.size()
 	engine.refresh_devices()
 	assert_eq(events.size(), count_before, "unchanged device list must be quiet")
+
 
 func test_note_on_off_velocity_and_timestamps() -> void:
 	var pair: Array = _setup()
@@ -94,6 +103,7 @@ func test_note_on_off_velocity_and_timestamps() -> void:
 	assert_eq(note_offs[1].timestamp_us, 3000)
 	assert_eq(engine.get_active_note_count(), 0)
 
+
 func test_poll_filters_device_and_defaults_timestamp() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -111,6 +121,7 @@ func test_poll_filters_device_and_defaults_timestamp() -> void:
 	assert_eq(note_ons[1].midi_note, 63)
 	assert_eq(note_ons[1].timestamp_us, 9000)
 
+
 func test_running_status_sustain_pitch_bend_and_controllers() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -122,9 +133,15 @@ func test_running_status_sustain_pitch_bend_and_controllers() -> void:
 	var ccs: Array = []
 	engine.note_on.connect(func(det: NoteDetection) -> void: note_ons.append(det))
 	engine.note_off.connect(func(det: NoteDetection) -> void: note_offs.append(det))
-	engine.sustain_changed.connect(func(ch: int, pressed: bool, ts: int) -> void: sustain_events.append([ch, pressed, ts]))
-	engine.pitch_bend_changed.connect(func(ch: int, value: int, ts: int) -> void: bends.append([ch, value, ts]))
-	engine.control_change.connect(func(ch: int, cc: int, value: int, ts: int) -> void: ccs.append([ch, cc, value, ts]))
+	engine.sustain_changed.connect(
+		func(ch: int, pressed: bool, ts: int) -> void: sustain_events.append([ch, pressed, ts])
+	)
+	engine.pitch_bend_changed.connect(
+		func(ch: int, value: int, ts: int) -> void: bends.append([ch, value, ts])
+	)
+	engine.control_change.connect(
+		func(ch: int, cc: int, value: int, ts: int) -> void: ccs.append([ch, cc, value, ts])
+	)
 	engine.connect_device("usb-1", 100)
 	# Sustain on, running-status notes, sustain off.
 	backend.push_packet([0xB0, 64, 127, 0x90, 60, 100, 64, 90, 67, 70], 1000)
@@ -171,6 +188,7 @@ func test_running_status_sustain_pitch_bend_and_controllers() -> void:
 	assert_eq(note_offs.size(), 4)
 	assert_true(note_offs[3].reason.begins_with("cc120_all_sound_off"))
 
+
 func test_retrigger_releases_previous_instance_first() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -178,9 +196,10 @@ func test_retrigger_releases_previous_instance_first() -> void:
 	var log: Array[String] = []
 	var offs: Array[NoteDetection] = []
 	engine.note_on.connect(func(det: NoteDetection) -> void: log.append("on:%d" % det.midi_note))
-	engine.note_off.connect(func(det: NoteDetection) -> void:
-		log.append("off:%d" % det.midi_note)
-		offs.append(det)
+	engine.note_off.connect(
+		func(det: NoteDetection) -> void:
+			log.append("off:%d" % det.midi_note)
+			offs.append(det)
 	)
 	engine.connect_device("usb-1", 100)
 	backend.push_packet([0x90, 60, 100, 60, 64], 1000)
@@ -190,6 +209,7 @@ func test_retrigger_releases_previous_instance_first() -> void:
 	assert_true(offs[0].reason.begins_with("midi_retrigger"))
 	assert_eq(engine.get_active_note_count(), 1)
 
+
 func test_explicit_disconnect_releases_notes_and_disables_auto_reconnect() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -197,7 +217,10 @@ func test_explicit_disconnect_releases_notes_and_disables_auto_reconnect() -> vo
 	var note_offs: Array[NoteDetection] = []
 	var closed: Array[String] = []
 	engine.note_off.connect(func(det: NoteDetection) -> void: note_offs.append(det))
-	engine.device_closed.connect(func(device_id: String, reason: String) -> void: closed.append("%s:%s" % [device_id, reason]))
+	engine.device_closed.connect(
+		func(device_id: String, reason: String) -> void:
+			closed.append("%s:%s" % [device_id, reason])
+	)
 	engine.connect_device("usb-1", 100)
 	backend.push_packet([0x90, 64, 80, 0x90, 60, 80], 200)
 	engine.poll(300)
@@ -219,6 +242,7 @@ func test_explicit_disconnect_releases_notes_and_disables_auto_reconnect() -> vo
 	assert_true(engine.connect_device("usb-1", 10000001))
 	assert_true(engine.is_device_connected())
 
+
 func test_hot_unplug_releases_notes_and_replug_reconnects() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -226,9 +250,16 @@ func test_hot_unplug_releases_notes_and_replug_reconnects() -> void:
 	var note_offs: Array[NoteDetection] = []
 	var log: Array[String] = []
 	engine.note_off.connect(func(det: NoteDetection) -> void: note_offs.append(det))
-	engine.device_detached.connect(func(device_id: String) -> void: log.append("detached:" + device_id))
-	engine.device_closed.connect(func(device_id: String, reason: String) -> void: log.append("closed:%s:%s" % [device_id, reason]))
-	engine.device_opened.connect(func(device: MidiDeviceDescriptor) -> void: log.append("opened:" + device.id))
+	engine.device_detached.connect(
+		func(device_id: String) -> void: log.append("detached:" + device_id)
+	)
+	engine.device_closed.connect(
+		func(device_id: String, reason: String) -> void:
+			log.append("closed:%s:%s" % [device_id, reason])
+	)
+	engine.device_opened.connect(
+		func(device: MidiDeviceDescriptor) -> void: log.append("opened:" + device.id)
+	)
 	engine.connect_device("usb-1", 100)
 	backend.push_packet([0x90, 60, 100], 200)
 	engine.poll(300)
@@ -250,12 +281,15 @@ func test_hot_unplug_releases_notes_and_replug_reconnects() -> void:
 	# Replug: auto-reconnect on a later poll.
 	backend.add_device("usb-1", "Digital Piano 88", OPVRTypes.Transport.USB)
 	engine.poll(2000000)
-	assert_true(engine.is_device_connected(), "device must be reconnected automatically after replug")
+	assert_true(
+		engine.is_device_connected(), "device must be reconnected automatically after replug"
+	)
 	assert_eq(engine.get_connected_device().id, "usb-1")
 	assert_has(log, "opened:usb-1")
 	backend.push_packet([0x90, 62, 90], 2000100)
 	engine.poll(2000200)
 	assert_eq(engine.get_active_note_count(), 1)
+
 
 func test_failed_open_and_retry_with_cooldown() -> void:
 	var pair: Array = _setup()
@@ -274,6 +308,7 @@ func test_failed_open_and_retry_with_cooldown() -> void:
 	engine.poll(1600000)  # 0.5s after last attempt -> retry succeeds
 	assert_true(engine.is_device_connected())
 
+
 func test_switching_devices_releases_and_resets_parser() -> void:
 	var pair: Array = _setup()
 	var backend: MockMidiBackend = pair[0]
@@ -281,11 +316,16 @@ func test_switching_devices_releases_and_resets_parser() -> void:
 	var note_offs: Array[NoteDetection] = []
 	var log: Array[String] = []
 	engine.note_off.connect(func(det: NoteDetection) -> void: note_offs.append(det))
-	engine.device_closed.connect(func(device_id: String, reason: String) -> void: log.append("closed:%s:%s" % [device_id, reason]))
-	engine.device_opened.connect(func(device: MidiDeviceDescriptor) -> void: log.append("opened:" + device.id))
+	engine.device_closed.connect(
+		func(device_id: String, reason: String) -> void:
+			log.append("closed:%s:%s" % [device_id, reason])
+	)
+	engine.device_opened.connect(
+		func(device: MidiDeviceDescriptor) -> void: log.append("opened:" + device.id)
+	)
 	engine.connect_device("usb-1", 100)
 	backend.push_packet([0x90, 60, 100], 200)  # holds note 60
-	backend.push_packet([0x90, 65], 210)      # incomplete message left in parser
+	backend.push_packet([0x90, 65], 210)  # incomplete message left in parser
 	engine.poll(300)
 	assert_eq(engine.get_active_note_count(), 1)
 	assert_true(engine.connect_device("ble-1", 400))
@@ -302,7 +342,10 @@ func test_switching_devices_releases_and_resets_parser() -> void:
 	engine.poll(600)
 	assert_eq(engine.get_active_note_count(), 1)
 	var active: Array[Dictionary] = engine.get_active_notes()
-	assert_eq(active[0]["note"], 67, "stale partial message from usb-1 must not corrupt ble-1 stream")
+	assert_eq(
+		active[0]["note"], 67, "stale partial message from usb-1 must not corrupt ble-1 stream"
+	)
+
 
 func test_direct_raw_bytes_multi_channel_and_sustain_state() -> void:
 	var engine := MidiInputEngine.new()

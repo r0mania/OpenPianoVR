@@ -32,17 +32,22 @@ var reason: String = ""
 ## Additional independent sources that contributed to this event.
 var corroborating_sources: Array[int] = []
 
+
 func is_note_on() -> bool:
 	return event_type == OPVRTypes.NoteEventType.NOTE_ON
+
 
 func is_note_off() -> bool:
 	return event_type == OPVRTypes.NoteEventType.NOTE_OFF
 
+
 func is_confirmed() -> bool:
 	return status == OPVRTypes.DetectionStatus.CONFIRMED
 
+
 func has_finger() -> bool:
 	return hand_id != OPVRTypes.HandId.UNKNOWN and finger_id != OPVRTypes.FingerId.UNKNOWN
+
 
 func clone() -> NoteDetection:
 	var copy := NoteDetection.new()
@@ -64,17 +69,22 @@ func clone() -> NoteDetection:
 	copy.corroborating_sources = corroborating_sources.duplicate()
 	return copy
 
+
 func describe() -> String:
-	return "%s note=%d vel=%d src=%s status=%s conf=%.2f finger=%s t=%d" % [
-		OPVRTypes.event_type_name(event_type),
-		midi_note,
-		velocity,
-		OPVRTypes.source_name(source),
-		OPVRTypes.status_name(status),
-		confidence,
-		OPVRTypes.finger_label(hand_id, finger_id),
-		timestamp_us,
-	]
+	return (
+		"%s note=%d vel=%d src=%s status=%s conf=%.2f finger=%s t=%d"
+		% [
+			OPVRTypes.event_type_name(event_type),
+			midi_note,
+			velocity,
+			OPVRTypes.source_name(source),
+			OPVRTypes.status_name(status),
+			confidence,
+			OPVRTypes.finger_label(hand_id, finger_id),
+			timestamp_us,
+		]
+	)
+
 
 func to_dict() -> Dictionary:
 	return {

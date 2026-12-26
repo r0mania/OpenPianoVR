@@ -13,11 +13,14 @@ var finger_id: int = OPVRTypes.FingerId.UNKNOWN
 ## Expected MIDI velocity (0 = unspecified).
 var velocity: int = 0
 
+
 func end_us() -> int:
 	return start_us + duration_us
 
+
 func has_required_fingering() -> bool:
 	return hand_id != OPVRTypes.HandId.UNKNOWN and finger_id != OPVRTypes.FingerId.UNKNOWN
+
 
 func to_dict() -> Dictionary:
 	return {
@@ -29,6 +32,7 @@ func to_dict() -> Dictionary:
 		"finger_id": finger_id,
 		"velocity": velocity,
 	}
+
 
 static func from_dict(data: Dictionary) -> ScoreNote:
 	var note := ScoreNote.new()

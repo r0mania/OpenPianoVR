@@ -3,11 +3,12 @@ extends TestCase
 ## All hand coordinates are synthesised directly in piano-local space.
 
 const LOW_MIDI := 48  # C3
-const HIGH_MIDI := 72 # C6
+const HIGH_MIDI := 72  # C6
 
 var profile: PianoProfile
 var layout: Array[KeyGeometry]
 var engine: PianoContactRecognitionEngine
+
 
 func before_each() -> void:
 	profile = PianoProfile.for_range("contact-test-25", LOW_MIDI, HIGH_MIDI)
@@ -15,20 +16,26 @@ func before_each() -> void:
 	engine = PianoContactRecognitionEngine.new()
 	engine.configure(profile, layout)
 
+
 func _key(midi_note: int) -> KeyGeometry:
 	return PianoCalibrationEngine.find_key_by_midi(layout, midi_note)
+
 
 ## White-key front play point (z = -0.04, safely in front of black keys).
 func _white_point(midi_note: int, y: float) -> Vector3:
 	var key: KeyGeometry = _key(midi_note)
 	return Vector3(key.center_x(), y, -0.04)
 
+
 ## Black-key play point (middle of the black key footprint).
 func _black_point(midi_note: int, clearance: float) -> Vector3:
 	var key: KeyGeometry = _key(midi_note)
 	return Vector3(key.center_x(), key.top_y + clearance, key.center_z())
 
-func _make_hand(hand_id: int, tips: Dictionary, ts: int, confidence: float = -1.0, tracked: bool = true) -> NormalizedHand:
+
+func _make_hand(
+	hand_id: int, tips: Dictionary, ts: int, confidence: float = -1.0, tracked: bool = true
+) -> NormalizedHand:
 	var hand := NormalizedHand.new(hand_id, ts)
 	hand.tracked = tracked
 	if confidence >= 0.0:
@@ -38,59 +45,98 @@ func _make_hand(hand_id: int, tips: Dictionary, ts: int, confidence: float = -1.
 		hand.set_fingertip(int(finger_id), tips[finger_id])
 	return hand
 
-func _step(hands: Array, ts: int, frame_tracked_override: Dictionary = {}) -> Array[NoteDetection]:
+
+func _step(hands: Array, ts: int) -> Array[NoteDetection]:
 	var frame := HandFrame.new()
 	frame.timestamp_us = ts
 	for hand in hands:
 		frame.set_hand(hand)
 	return engine.evaluate(frame, ts)
 
+
 func _empty_step(ts: int) -> Array[NoteDetection]:
 	var frame := HandFrame.new()
 	frame.timestamp_us = ts
 	return engine.evaluate(frame, ts)
 
+
 func _press_right_index_c4(start_us: int) -> Array[NoteDetection]:
 	# far -> mid -> contact (fast downward motion)
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.08)}, start_us)], start_us))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, start_us + 10000)], start_us + 10000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.006)}, start_us + 20000)], start_us + 20000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.08)}, start_us)], start_us)
+	)
+	events.append_array(
+		_step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, start_us + 10000)],
+			start_us + 10000
+		)
+	)
+	events.append_array(
+		_step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.006)}, start_us + 20000)],
+			start_us + 20000
+		)
+	)
 	return events
+
 
 func test_hover_and_proximity_never_trigger() -> void:
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.20)}, 0)], 0))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.20)}, 0)], 0)
+	)
 	assert_eq(events.size(), 0)
-	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2).get("state", -1)), PianoContactRecognitionEngine.ContactState.IDLE)
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.030)}, 10000)], 10000))
+	assert_eq(
+		int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2).get("state", -1)),
+		PianoContactRecognitionEngine.ContactState.IDLE
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.030)}, 10000)], 10000)
+	)
 	assert_eq(events.size(), 0)
-	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]), PianoContactRecognitionEngine.ContactState.APPROACHING)
+	assert_eq(
+		int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]),
+		PianoContactRecognitionEngine.ContactState.APPROACHING
+	)
 	# Hovering 12 mm above the key for 200 ms stays outside the 10 mm contact zone.
 	for i in range(1, 21):
 		var ts: int = 10000 + i * 10000
-		events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.012)}, ts)], ts))
+		events.append_array(
+			_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.012)}, ts)], ts)
+		)
 	assert_eq(events.size(), 0, "proximity alone must not produce a note")
 	assert_eq(engine.get_active_press_count(), 0)
 	# Just outside the contact zone (10.5 mm) also never triggers.
 	for i in range(1, 15):
 		var ts: int = 220000 + i * 10000
-		events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.0105)}, ts)], ts))
+		events.append_array(
+			_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.0105)}, ts)], ts)
+		)
 	assert_eq(events.size(), 0)
 	assert_eq(engine.get_active_press_count(), 0)
 
+
 func test_press_hold_and_release() -> void:
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.08)}, 0)], 0))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 10000)], 10000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.08)}, 0)], 0)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 10000)], 10000)
+	)
 	assert_eq(events.size(), 0, "approach phase produces no note")
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.006)}, 20000)], 20000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.006)}, 20000)], 20000)
+	)
 	assert_eq(events.size(), 1)
 	var on: NoteDetection = events[0]
 	assert_eq(on.event_type, OPVRTypes.NoteEventType.NOTE_ON)
 	assert_eq(on.midi_note, 60)
 	assert_eq(on.source, OPVRTypes.DetectionSource.HAND_CONTACT)
-	assert_eq(on.status, OPVRTypes.DetectionStatus.ESTIMATED, "hand contact alone must never be CONFIRMED")
+	assert_eq(
+		on.status, OPVRTypes.DetectionStatus.ESTIMATED, "hand contact alone must never be CONFIRMED"
+	)
 	assert_eq(on.hand_id, OPVRTypes.HandId.RIGHT)
 	assert_eq(on.finger_id, OPVRTypes.FingerId.INDEX)
 	assert_eq(on.key_index, PianoCalibrationEngine.key_index_by_midi(layout, 60))
@@ -122,13 +168,16 @@ func test_press_hold_and_release() -> void:
 	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.05)}, 60000)], 60000)
 	assert_eq(events.size(), 0)
 
+
 func test_slow_deliberate_press_registers_via_dwell() -> void:
 	# Descend 0.2 mm per 10 ms (0.02 m/s, below the 0.04 m/s fast-press threshold).
 	var y_values: Array[float] = [0.0105, 0.0102, 0.0099, 0.0097, 0.0095, 0.0093]
 	var events_total: Array[NoteDetection] = []
 	for i in range(y_values.size()):
 		var ts: int = i * 10000
-		var events: Array[NoteDetection] = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, y_values[i])}, ts)], ts)
+		var events: Array[NoteDetection] = _step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, y_values[i])}, ts)], ts
+		)
 		if i < 5:
 			assert_eq(events.size(), 0, "no press before 25 ms dwell (frame %d)" % i)
 		else:
@@ -139,20 +188,34 @@ func test_slow_deliberate_press_registers_via_dwell() -> void:
 		events_total.append_array(events)
 	assert_eq(events_total.size(), 1)
 
+
 func test_black_key_and_white_front_zone_selection() -> void:
 	# C#4 is a black key with top at +12 mm.
 	var cs4: KeyGeometry = _key(61)
 	assert_almost_eq(cs4.top_y, 0.012, 0.000001)
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_point(61, 0.05)}, 0)], 0))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_point(61, 0.02)}, 10000)], 10000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_point(61, 0.05)}, 0)], 0)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_point(61, 0.02)}, 10000)], 10000)
+	)
 	assert_eq(events.size(), 0)
 	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_point(61, 0.003)}, 20000)], 20000)
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].midi_note, 61)
 	assert_eq(events[0].key_index, PianoCalibrationEngine.key_index_by_midi(layout, 61))
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(cs4.center_x(), 0.012 + 0.03, cs4.center_z())}, 30000)], 30000)
+	events = _step(
+		[
+			_make_hand(
+				OPVRTypes.HandId.RIGHT,
+				{2: Vector3(cs4.center_x(), 0.012 + 0.03, cs4.center_z())},
+				30000
+			)
+		],
+		30000
+	)
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(events[0].midi_note, 61)
@@ -160,13 +223,22 @@ func test_black_key_and_white_front_zone_selection() -> void:
 	engine.reset()
 	var x: float = cs4.center_x()
 	events = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.06, -0.04)}, 40000)], 40000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.02, -0.04)}, 50000)], 50000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.06, -0.04)}, 40000)], 40000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.02, -0.04)}, 50000)], 50000)
+	)
 	assert_eq(events.size(), 0)
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.003, -0.04)}, 60000)], 60000)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(x, 0.003, -0.04)}, 60000)], 60000
+	)
 	assert_eq(events.size(), 1)
-	assert_eq(events[0].midi_note, 60, "C# offset places the front zone under this X on white key C4")
+	assert_eq(
+		events[0].midi_note, 60, "C# offset places the front zone under this X on white key C4"
+	)
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
+
 
 func test_chords_multiple_fingers_and_both_hands() -> void:
 	# Right hand: thumb on C4 (60), index on E4 (64).
@@ -174,10 +246,41 @@ func test_chords_multiple_fingers_and_both_hands() -> void:
 	var ts1: int = 10000
 	var ts2: int = 20000
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {1: _white_point(60, 0.07), 2: _white_point(64, 0.07)}, ts0)], ts0))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {1: _white_point(60, 0.025), 2: _white_point(64, 0.025)}, ts1)], ts1))
+	events.append_array(
+		_step(
+			[
+				_make_hand(
+					OPVRTypes.HandId.RIGHT,
+					{1: _white_point(60, 0.07), 2: _white_point(64, 0.07)},
+					ts0
+				)
+			],
+			ts0
+		)
+	)
+	events.append_array(
+		_step(
+			[
+				_make_hand(
+					OPVRTypes.HandId.RIGHT,
+					{1: _white_point(60, 0.025), 2: _white_point(64, 0.025)},
+					ts1
+				)
+			],
+			ts1
+		)
+	)
 	assert_eq(events.size(), 0)
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {1: _white_point(60, 0.005), 2: _white_point(64, 0.005)}, ts2)], ts2)
+	events = _step(
+		[
+			_make_hand(
+				OPVRTypes.HandId.RIGHT,
+				{1: _white_point(60, 0.005), 2: _white_point(64, 0.005)},
+				ts2
+			)
+		],
+		ts2
+	)
 	assert_eq(events.size(), 2, "simultaneous chord must emit both notes in one frame")
 	assert_eq(events[0].midi_note, 60)
 	assert_eq(events[0].finger_id, OPVRTypes.FingerId.THUMB)
@@ -187,15 +290,28 @@ func test_chords_multiple_fingers_and_both_hands() -> void:
 	assert_eq(events[1].hand_id, OPVRTypes.HandId.RIGHT)
 	assert_eq(engine.get_active_press_count(), 2)
 	# Release both.
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {1: _white_point(60, 0.06), 2: _white_point(64, 0.06)}, 30000)], 30000)
+	events = _step(
+		[
+			_make_hand(
+				OPVRTypes.HandId.RIGHT,
+				{1: _white_point(60, 0.06), 2: _white_point(64, 0.06)},
+				30000
+			)
+		],
+		30000
+	)
 	assert_eq(events.size(), 2)
 	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(events[1].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(engine.get_active_press_count(), 0)
 	# Left hand and right hand simultaneously.
 	engine.reset()
-	var left_hand: NormalizedHand = _make_hand(OPVRTypes.HandId.LEFT, {3: _white_point(48, 0.07)}, 100000)
-	var right_hand: NormalizedHand = _make_hand(OPVRTypes.HandId.RIGHT, {3: _white_point(60, 0.07)}, 100000)
+	var left_hand: NormalizedHand = _make_hand(
+		OPVRTypes.HandId.LEFT, {3: _white_point(48, 0.07)}, 100000
+	)
+	var right_hand: NormalizedHand = _make_hand(
+		OPVRTypes.HandId.RIGHT, {3: _white_point(60, 0.07)}, 100000
+	)
 	events = _step([left_hand, right_hand], 100000)
 	assert_eq(events.size(), 0)
 	left_hand = _make_hand(OPVRTypes.HandId.LEFT, {3: _white_point(48, 0.004)}, 120000)
@@ -207,20 +323,29 @@ func test_chords_multiple_fingers_and_both_hands() -> void:
 	assert_eq(events[1].midi_note, 60)
 	assert_eq(events[1].hand_id, OPVRTypes.HandId.RIGHT)
 
+
 func test_occlusion_holds_press_then_resumes_or_releases() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
 	assert_eq(events.size(), 1)
 	# Hand disappears at 30 ms: press is held, not released.
 	events = _empty_step(30000)
 	assert_eq(events.size(), 0)
-	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]), PianoContactRecognitionEngine.ContactState.OCCLUDED)
-	assert_eq(engine.get_active_press_count(), 1, "press stays active during occlusion grace window")
+	assert_eq(
+		int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]),
+		PianoContactRecognitionEngine.ContactState.OCCLUDED
+	)
+	assert_eq(
+		engine.get_active_press_count(), 1, "press stays active during occlusion grace window"
+	)
 	events = _empty_step(60000)
 	assert_eq(events.size(), 0)
 	# Hand reappears still pressing the same key at 80 ms: resumes silently.
 	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.006)}, 80000)], 80000)
 	assert_eq(events.size(), 0, "recovery on the same key must not retrigger")
-	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]), PianoContactRecognitionEngine.ContactState.PRESSED)
+	assert_eq(
+		int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]),
+		PianoContactRecognitionEngine.ContactState.PRESSED
+	)
 	# Then lifts normally.
 	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.03)}, 90000)], 90000)
 	assert_eq(events.size(), 1)
@@ -228,6 +353,7 @@ func test_occlusion_holds_press_then_resumes_or_releases() -> void:
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
 	assert_eq(events[0].reason, "lifted")
 	assert_eq(engine.get_active_press_count(), 0)
+
 
 func test_occlusion_beyond_grace_releases_as_uncertain() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
@@ -237,9 +363,15 @@ func test_occlusion_beyond_grace_releases_as_uncertain() -> void:
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	# Push again.
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 40000)], 40000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 50000)], 50000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.005)}, 60000)], 60000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 40000)], 40000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 50000)], 50000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.005)}, 60000)], 60000)
+	)
 	assert_eq(events.size(), 2)
 	assert_eq(events[1].event_type, OPVRTypes.NoteEventType.NOTE_ON)
 	assert_eq(engine.get_active_press_count(), 1)
@@ -257,15 +389,22 @@ func test_occlusion_beyond_grace_releases_as_uncertain() -> void:
 	var off: NoteDetection = events[0]
 	assert_eq(off.event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(off.midi_note, 60)
-	assert_eq(off.status, OPVRTypes.DetectionStatus.UNCERTAIN, "tracking-loss release must be explicit uncertainty")
+	assert_eq(
+		off.status,
+		OPVRTypes.DetectionStatus.UNCERTAIN,
+		"tracking-loss release must be explicit uncertainty"
+	)
 	assert_eq(off.reason, "tracking_lost")
 	assert_almost_eq(off.confidence, 0.15, 0.0001)
 	assert_eq(off.hand_id, OPVRTypes.HandId.RIGHT)
 	assert_eq(off.finger_id, OPVRTypes.FingerId.INDEX)
 	assert_eq(engine.get_active_press_count(), 0)
 	# Reappearing far away must not fabricate a new press.
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 160000)], 160000)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 160000)], 160000
+	)
 	assert_eq(events.size(), 0)
+
 
 func test_hand_returns_away_during_occlusion_releases_as_estimated() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
@@ -280,11 +419,14 @@ func test_hand_returns_away_during_occlusion_releases_as_estimated() -> void:
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
 	assert_eq(engine.get_active_press_count(), 0)
 
+
 func test_long_tracking_gap_is_treated_as_occlusion() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
 	assert_eq(events.size(), 1)
 	# Next observation arrives 480 ms later, far above the keys.
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.05)}, 500000)], 500000)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.05)}, 500000)], 500000
+	)
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.UNCERTAIN)
@@ -292,30 +434,55 @@ func test_long_tracking_gap_is_treated_as_occlusion() -> void:
 	assert_eq(events[0].timestamp_us, 500000)
 	assert_eq(engine.get_active_press_count(), 0)
 
+
 func test_low_confidence_tracking_is_not_trusted() -> void:
 	# Very low reported confidence: no press may be emitted even at deep contact.
 	var events: Array[NoteDetection] = []
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 0, 0.10)], 0))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.002)}, 10000, 0.10)], 10000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.001)}, 20000, 0.10)], 20000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 0, 0.10)], 0)
+	)
+	events.append_array(
+		_step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.002)}, 10000, 0.10)], 10000
+		)
+	)
+	events.append_array(
+		_step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.001)}, 20000, 0.10)], 20000
+		)
+	)
 	assert_eq(events.size(), 0)
 	assert_eq(engine.get_active_press_count(), 0)
 	# Reliable confidence: press succeeds and confidence reflects tracking quality.
 	engine.reset()
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 30000, 0.9)], 30000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 40000, 0.9)], 40000))
-	events.append_array(_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 50000, 0.9)], 50000))
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.06)}, 30000, 0.9)], 30000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.02)}, 40000, 0.9)], 40000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 50000, 0.9)], 50000)
+	)
 	assert_eq(events.size(), 1)
 	var high_conf_press: float = events[0].confidence
 	assert_gt(high_conf_press, 0.70)
 	# Confidence collapses while pressed -> occlusion handling, not instant release.
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 60000, 0.05)], 60000)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 60000, 0.05)], 60000
+	)
 	assert_eq(events.size(), 0)
-	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]), PianoContactRecognitionEngine.ContactState.OCCLUDED)
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 140000, 0.05)], 140000)
+	assert_eq(
+		int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["state"]),
+		PianoContactRecognitionEngine.ContactState.OCCLUDED
+	)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 140000, 0.05)], 140000
+	)
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.UNCERTAIN)
 	assert_eq(events[0].reason, "tracking_lost")
+
 
 func test_slide_to_adjacent_key_requires_fresh_press() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
@@ -339,6 +506,7 @@ func test_slide_to_adjacent_key_requires_fresh_press() -> void:
 	assert_eq(events[0].midi_note, 64)
 	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
 
+
 func test_hysteresis_prevents_chatter_within_band() -> void:
 	var events: Array[NoteDetection] = _press_right_index_c4(0)
 	assert_eq(events.size(), 1)
@@ -346,29 +514,40 @@ func test_hysteresis_prevents_chatter_within_band() -> void:
 	var heights: Array[float] = [0.004, 0.018, 0.006, 0.020, 0.005, 0.019]
 	for i in range(heights.size()):
 		var ts: int = 30000 + i * 10000
-		events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, heights[i])}, ts)], ts)
+		events = _step(
+			[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, heights[i])}, ts)], ts
+		)
 		assert_eq(events.size(), 0, "no chatter at frame %d" % i)
 		assert_eq(engine.get_active_press_count(), 1)
-	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.030)}, 100000)], 100000)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.030)}, 100000)], 100000
+	)
 	assert_eq(events.size(), 1)
 	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
 	assert_eq(engine.get_active_press_count(), 0)
+
 
 func test_unconfigured_untracked_and_outside_inputs() -> void:
 	var fresh := PianoContactRecognitionEngine.new()
 	var frame := HandFrame.new()
 	assert_eq(fresh.evaluate(frame, 0).size(), 0, "unconfigured engine emits nothing")
 	# Untracked hand with a deep tip must never trigger.
-	var untracked: NormalizedHand = _make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.0)}, 0, -1.0, false)
+	var untracked: NormalizedHand = _make_hand(
+		OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.0)}, 0, -1.0, false
+	)
 	assert_eq(_step([untracked], 0).size(), 0)
 	# Tracked hand without valid fingertips.
 	var no_tips: NormalizedHand = _make_hand(OPVRTypes.HandId.RIGHT, {}, 10000)
 	assert_eq(_step([no_tips], 10000).size(), 0)
 	# Unknown hand id ignored.
-	var unknown_hand: NormalizedHand = _make_hand(OPVRTypes.HandId.UNKNOWN, {2: _white_point(60, 0.001)}, 20000)
+	var unknown_hand: NormalizedHand = _make_hand(
+		OPVRTypes.HandId.UNKNOWN, {2: _white_point(60, 0.001)}, 20000
+	)
 	assert_eq(_step([unknown_hand], 20000).size(), 0)
 	# Tip far to the right of the keyboard (beyond C6) never triggers.
-	var outside: NormalizedHand = _make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(5.0, 0.001, -0.04)}, 30000)
+	var outside: NormalizedHand = _make_hand(
+		OPVRTypes.HandId.RIGHT, {2: Vector3(5.0, 0.001, -0.04)}, 30000
+	)
 	assert_eq(_step([outside], 30000).size(), 0)
 	# Reset clears active presses.
 	var events: Array[NoteDetection] = _press_right_index_c4(40000)
