@@ -64,7 +64,7 @@ System architecture is in `ARCHITECTURE.md`; contracts in `interfaces/CORE_CONTR
   - Procedural keyboard from calibration layout; falling notes aligned to keys by song clock; XR origin/camera entry or desktop preview camera; head-relative utility HUD only.
   - Desktop two-row QWERTY simulation of both MIDI bytes and fingertip contact; sound-mode toggle (virtual synth vs physical muted); fingering mode toggle; demo score (*Ode to Joy* opening, public domain) with fingerings; in-app `--selftest`.
 - **Platform descriptors:** `PlatformCapabilities`, `PlatformProvider`, `GenericOpenXRProvider`, `MetaXRProvider`, `PicoXRProvider` (PICO 4 vs 4 Ultra differences preserved, `app_verified_on_device=false`).
-- **Tests/tooling:** 99 unit tests in 9 suites, scene smoke, scripted self-test, `scripts/test.sh`, `scripts/smoke.sh`, `Makefile`, `tools/check_docs.py`, `gdlintrc`, CI workflow, dev standards.
+- **Tests/tooling:** 99 unit tests in 10 suites, scene smoke, scripted self-test, `scripts/test.sh`, `scripts/smoke.sh`, `Makefile`, `tools/check_docs.py`, `gdlintrc`, CI workflow, dev standards.
 
 ### Delivery verification performed
 

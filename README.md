@@ -103,7 +103,7 @@ src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
 src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider, MetaXRProvider, PicoXRProvider
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 9 suites (99 tests)
+tests/             Dependency-free GDScript test runner + 10 suites (99 tests)
 scripts/           test.sh, smoke.sh
 tools/             check_docs.py (documentation/compliance completeness check)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)
