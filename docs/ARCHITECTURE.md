@@ -5,7 +5,7 @@
 | Status | Approved baseline (Phase 0/1), implementation status annotated |
 | Date | 2026-12-26 |
 | Authority | Principal Architect; changes require ADR (`docs/adr/`) |
-| Code baseline | 91 headless tests + scene smoke + scripted end-to-end self-test passing |
+| Code baseline | 99 headless tests + scene smoke + scripted end-to-end self-test passing |
 
 ## 1. Architectural goals
 
@@ -76,6 +76,7 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | Module | Files | Responsibility | Status |
 |---|---|---|---|
 | Domain | `domain/opvr_types.gd`, `normalized_hand.gd`, `hand_frame.gd`, `note_detection.gd`, `piano_profile.gd`, `key_geometry.gd` | Shared data contracts, joint layout, profile schema | Implemented |
+| Hand tracking | `hand/piano_hand_tracking_engine.gd`, `finger_tracking_state.gd`, `hand_tracking_provider.gd`, `null_hand_tracking_provider.gd` | Provider polling, per-finger derived state (velocity, trajectory, direction, flexion, confidence), hand orientation, missing-hand recovery | Implemented (provider base + null provider); native OpenXR provider pending |
 | Calibration | `calibration/piano_calibration_engine.gd`, `profile_store.gd` | Validation, layout generation, hit-testing, world transform, JSON persistence | Implemented |
 | MIDI | `midi/midi_parser.gd`, `midi_input_engine.gd`, `midi_backend.gd`, `midi_message.gd`, `midi_raw_packet.gd`, `midi_device_descriptor.gd` | Raw byte parsing, device lifecycle, note/sustain/CC state | Implemented (backend abstract; Android backend pending) |
 | Hand contact | `contact/piano_contact_recognition_engine.gd` | Source A fingertip→key estimation with occlusion/uncertainty | Implemented |
@@ -85,7 +86,7 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd` | Capability descriptors mirroring the matrix | Implemented as descriptors only |
 | Spatial | `spatial/piano_world_anchor.gd`, `piano_keyboard_view.gd`, `falling_notes_view.gd` | World anchor, procedural keyboard, note cascade | Implemented (prototype) |
 | App | `app/main.gd`, `app/demo_score.gd` | Scene bootstrap, XR entry, desktop QWERTY simulation, HUD, audio pump, selftest | Implemented (prototype) |
-| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 9 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 91 tests passing |
+| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 10 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 99 tests passing |
 
 Not yet implemented (interfaces/designs exist or are referenced): native OpenXR hand
 provider, Android MIDI plugin/backend, calibration wizard UI, camera/visual pipeline,
@@ -113,7 +114,8 @@ audio engine.
 
 1. A `HandTrackingProvider` (future native adapter) or the desktop simulator produces
    `HandFrame { timestamp_us, hands: [NormalizedHand × ≤2] }` with fingertips/joints in
-   piano-local metres.
+   piano-local metres. `PianoHandTrackingEngine` ingests the frame and maintains derived
+   per-finger state (velocity, bounded trajectory, direction/flexion, confidence, orientation).
 2. `PianoContactRecognitionEngine.evaluate(frame, ts)` tracks per-finger state, emits
    `ESTIMATED` Note On/Off (or `UNCERTAIN` release on tracking loss).
 3. `SensorFusionEngine` emits an `ESTIMATED` event immediately (no waiting for MIDI). If a

@@ -27,7 +27,7 @@ keyboard attached, Godot 4.8-stable official Linux binary).
 
 | Date | Check | Command | Result |
 |---|---|---|---|
-| 2026-12-26 | Unit tests (91) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 91 PASS 91 FAIL 0` (~0.37 s) |
+| 2026-12-26 | Unit tests (99) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 99 PASS 99 FAIL 0` (~0.45 s) |
 | 2026-12-26 | GDScript format | `gdformat --check src tests` (gdtoolkit 4.8.0) | PASS — 43 files unchanged |
 | 2026-12-26 | GDScript lint | `gdlint src tests` | PASS — no problems |
 | 2026-12-26 | Scene smoke (30 frames, headless, desktop preview) | `godot --headless --xr-mode off --path . --quit-after 30` | PASS — exits 0; desktop preview message (harmless AudioStreamGenerator leak warning at forced `--quit-after`) |

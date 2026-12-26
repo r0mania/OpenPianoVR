@@ -20,6 +20,7 @@ for precision, but is never required.
 | Area | Status | Where |
 |---|---|---|
 | Domain model: normalized 26-joint hands, finger labels (`RightHand + Finger3`), note detections with explicit confidence/status | Implemented, unit-tested | `src/core/domain/` |
+| `PianoHandTrackingEngine`: provider polling, per-finger state for all 10 fingers, fingertip velocity/trajectory, direction/flexion, hand orientation, derived coverage confidence, missing-hand recovery | Implemented, unit-tested (native OpenXR provider still pending) | `src/core/hand/` |
 | Piano calibration geometry: 25–88 keys, custom dimensions, world transform, profile save/load (JSON, versioned) | Implemented, unit-tested | `src/core/calibration/`, `src/core/domain/piano_profile.gd` |
 | MIDI 1.0 byte-stream parser (running status, realtime in-stream, SysEx, 14-bit pitch bend) | Implemented, unit-tested | `src/core/midi/midi_parser.gd` |
 | MIDI input engine (discovery, selection, connect/disconnect, hot-plug, auto-reconnect, sustain, CC, pitch bend, all-notes-off, panic) | Implemented against an abstract backend, unit-tested | `src/core/midi/midi_input_engine.gd`, `src/core/midi/midi_backend.gd` |
@@ -42,7 +43,7 @@ No paid tools or services are required.
 godot --path . --xr-mode off
 # or simply `godot --path .` (if no OpenXR runtime is present Godot falls back to desktop)
 
-# Run the unit tests (91 tests, dependency-free runner)
+# Run the unit tests (99 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
 # Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted)
@@ -92,6 +93,7 @@ QWERTY ──► simulated fingertip ──► PianoContactRecognitionEngine ─
 src/core/          Pure GDScript engines (no scene-tree or vendor dependencies)
   domain/          OPVRTypes, NormalizedHand, HandFrame, NoteDetection, PianoProfile, KeyGeometry
   calibration/     PianoCalibrationEngine, ProfileStore
+  hand/            PianoHandTrackingEngine, FingerTrackingState, HandTrackingProvider, NullHandTrackingProvider
   midi/            MidiParser, MidiInputEngine, MidiBackend, MidiMessage, packets/devices
   contact/         PianoContactRecognitionEngine
   recognition/     SensorFusionEngine
@@ -101,7 +103,7 @@ src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
 src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider, MetaXRProvider, PicoXRProvider
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 9 suites (91 tests)
+tests/             Dependency-free GDScript test runner + 9 suites (99 tests)
 scripts/           test.sh, smoke.sh
 tools/             check_docs.py (documentation/compliance completeness check)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)

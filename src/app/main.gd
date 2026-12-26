@@ -139,6 +139,7 @@ var _keyboard_view: PianoKeyboardView = null
 var _falling_notes: FallingNotesView = null
 
 var _midi_engine: MidiInputEngine = null
+var _hand_tracking: PianoHandTrackingEngine = null
 var _contact_engine: PianoContactRecognitionEngine = null
 var _fusion: SensorFusionEngine = null
 var _gameplay: GameplayEngine = null
@@ -316,6 +317,9 @@ func _setup_timeline_and_engines() -> void:
 	_midi_engine.note_on.connect(_on_midi_note_on)
 	_midi_engine.note_off.connect(_on_midi_note_off)
 
+	# Native OpenXR provider is not implemented yet; the desktop simulator feeds
+	# HandFrames directly into this engine (same contract as a live provider).
+	_hand_tracking = PianoHandTrackingEngine.new(NullHandTrackingProvider.new())
 	_contact_engine = PianoContactRecognitionEngine.new()
 	_contact_engine.configure(_profile, _layout)
 
@@ -383,6 +387,7 @@ func _start_song() -> void:
 	_synth.all_notes_off()
 	_midi_engine.bind_backend(null)
 	_fusion.reset()
+	_hand_tracking.reset()
 	_contact_engine.reset()
 	_gameplay.setup(_timeline, _gameplay.fingering_mode)
 	_qwerty_down.clear()
@@ -575,6 +580,7 @@ func _step_hand_simulation(song_us: int) -> void:
 		for finger_key in tips.keys():
 			hand.set_fingertip(int(finger_key), tips[finger_key] as Vector3)
 		frame.set_hand(hand)
+	_hand_tracking.ingest_frame(frame)
 	var events: Array[NoteDetection] = _contact_engine.evaluate(frame, song_us)
 	if not events.is_empty():
 		_ingest_fused(_fusion.ingest_many(events))
@@ -794,6 +800,10 @@ func get_falling_notes_view() -> FallingNotesView:
 
 func get_gameplay_engine() -> GameplayEngine:
 	return _gameplay
+
+
+func get_hand_tracking_engine() -> PianoHandTrackingEngine:
+	return _hand_tracking
 
 
 func get_fusion_engine() -> SensorFusionEngine:

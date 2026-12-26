@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active baseline |
 | Date | 2026-12-26 |
-| Automated suites | 91 unit tests (9 files) + scene smoke + scripted end-to-end self-test |
+| Automated suites | 99 unit tests (10 files) + scene smoke + scripted end-to-end self-test |
 | Hardware status | **Not yet verified (no hardware attached)** |
 
 ## 1. Verification levels
@@ -12,7 +12,7 @@
 | Level | What | Command | Runs where | Status |
 |---|---|---|---|---|
 | L0 Static | Godot import/parse, `gdformat --check`, `gdlint`, docs/licence completeness | `make lint docs-check` + `godot --import` | Local + CI | Passing locally (`gdtoolkit 4.8.0`) |
-| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **91/91 passing** |
+| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **99/99 passing** |
 | L2 App simulation | Scene boots 30 frames headless; scripted end-to-end flow (`-- --selftest`) | `./scripts/smoke.sh` / `make smoke` | Headless Linux | **Passing** |
 | L3 Hardware | Real headset/keyboard/audio tests per `HARDWARE_TEST_PLAN.md` | Manual procedures | Quest 3 / PICO 4 / PICO 4 Ultra + MIDI keyboards | **Not executed** |
 
@@ -35,11 +35,12 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2 on every push/PR using the officia
 - `tests/helpers/mock_midi_backend.gd` simulates devices, hot-plug/unplug, open failures,
   raw packet injection; `tests/test_contact_engine.gd` synthesises piano-local fingertips.
 
-## 3. Suite map (91 tests)
+## 3. Suite map (99 tests)
 
 | Suite | Tests | Covers |
 |---|---|---|
 | `test_hand_domain.gd` | 7 | finger numbering/labels, OpenXR 26-joint helper mapping, fingertip validity, flexion, deep copy, HandFrame accessors, MIDI freq/key colors |
+| `test_hand_tracking_engine.gd` | 8 | 10-finger state init, null/fake provider polling, all ten fingers ingested, smoothed fingertip velocity + gap/clamp handling, bounded chronological trajectories, flexion/direction/hand orientation, missing-hand recovery isolation, provider vs derived coverage confidence, reset |
 | `test_calibration.gd` | 9 | 88/76/61/49/25-key profiles, layout contiguity, black-key geometry/offsets, hit testing (black/white/gap/outside), transform roundtrip, validation failures, JSON roundtrip, profile store lifecycle |
 | `test_midi_parser.gd` | 12 | Note On/Off, velocity-0 release, running status + split packets, realtime interleaving order, SysEx + realtime, SysEx/running-status reset, interrupted SysEx, system common, 14-bit pitch bend, 1-data-byte messages, malformed recovery, reset |
 | `test_midi_engine.gd` | 10 | discovery/select/connect, note on/off + timestamps + device filtering, running status + sustain + pitch bend + CC121/123/120, retrigger ordering, explicit disconnect + no auto reconnect, hot-unplug + replug reconnect, failed-open cooldown, device switching + parser reset, multi-channel raw bytes |

@@ -13,10 +13,11 @@
 
 ## What was implemented
 
-- **Core (pure GDScript, 9 modules + tests):** domain model; calibration engine + profile
-  store; MIDI parser + input engine + backend contract; hand-contact recognition engine;
-  sensor fusion; musical timeline + gameplay judge; placeholder wavetable synth; platform
-  capability descriptors.
+- **Core (pure GDScript, 10 modules + tests):** domain model; calibration engine + profile
+  store; MIDI parser + input engine + backend contract; `PianoHandTrackingEngine` + provider
+  base/null provider + `FingerTrackingState`; hand-contact recognition engine; sensor fusion;
+  musical timeline + gameplay judge; placeholder wavetable synth; platform capability
+  descriptors.
 - **App/prototype:** world-locked spatial scene (`PianoWorldAnchor`/`PianoKeyboardView`/
   `FallingNotesView`), desktop preview + XR entry path, utility HUD, two-row QWERTY
   simulation of both raw MIDI bytes and fingertip contact, virtual/muted sound toggle,
@@ -36,8 +37,9 @@
 ## Tests performed / passed / failed
 
 - `godot --headless --xr-mode off --path . --import` → OK.
-- `./scripts/test.sh` → **91/91 passing** (~0.37 s): calibration 9, hand domain 7, MIDI parser 12,
-  MIDI engine 10, contact 13, fusion 15, gameplay 14, synth 8, platform 3.
+- `./scripts/test.sh` → **99/99 passing** (~0.45 s): calibration 9, hand domain 7, hand
+  tracking engine 8, MIDI parser 12, MIDI engine 10, contact 13, fusion 15, gameplay 14,
+  synth 8, platform 3.
 - `./scripts/smoke.sh` → scene smoke 30 frames exit 0; `--selftest` PASS:
   - MIDI simulation phase: 6 judged / 6 confirmed / 6 PERFECT / 0 miss / 0 extra / combo 6 / synth active.
   - Hand-contact simulation: 3 estimated hits / 3 provisional / 0 miss.

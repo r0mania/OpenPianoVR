@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline (Phase 0/1); code-verified by 91 tests |
+| Status | Baseline (Phase 0/1); code-verified by 99 tests |
 | Date | 2026-12-26 |
 | Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
 | Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
@@ -79,20 +79,45 @@ bend angles), `get_fingertips()`, `duplicate_hand()`.
 `timestamp_us`, `hands: Array[NormalizedHand]` (≤1 left, ≤1 right). Methods: `get_hand`,
 `get_tracked_hand`, `set_hand` (replaces same hand id), `get_tracked_hands`, `is_empty`.
 
-### 3.3 Hand tracking provider contract (planned native adapter)
+### 3.3 Hand tracking engine and provider contract (`PianoHandTrackingEngine`, `src/core/hand/`)
 
-```
-HandTrackingProvider (RefCounted, future)
-  get_provider_name() -> String
-  is_available() -> bool
-  set_world_to_piano(transform: Transform3D) -> void
-  poll(timestamp_us: int) -> HandFrame      # piano-local hands, explicit timestamp
-  get_tracking_lost_hand_ids() -> Array[int]
-```
+**`HandTrackingProvider`** (abstract `RefCounted`): `get_provider_name() -> String`,
+`is_available() -> bool`, `poll(timestamp_us) -> HandFrame`, `reset()`. Concrete providers
+wrap native runtimes (OpenXR hand tracking via Godot `XRNode3D`/skeleton/`XRHandModifier3D`
+or vendor extensions — **not implemented yet**) and must return hands in piano-local metres
+with the sample timestamp. `NullHandTrackingProvider` returns empty frames and reports
+`"null"`. Providers must not leak `XRNode3D`/vendor classes into recognition.
 
-The desktop simulator in `Main._step_hand_simulation()` satisfies the same output contract
-without implementing the class. Native provider must not leak `XRNode3D`/vendor classes into
-recognition.
+**`PianoHandTrackingEngine`** wraps a provider (or receives frames directly) and maintains
+derived state for all 10 fingers:
+- Tunables: `max_dt_us=100000`, `velocity_smoothing=0.5`, `max_tracked_speed_mps=10.0`,
+  `max_trajectory_samples=16`.
+- Methods: `bind_provider(provider)`, `get_provider()`, `get_provider_name()` (`"none"` if
+  unbound), `poll(timestamp_us) -> HandFrame` (polls bound provider, or ingests an empty
+  frame if unbound/unavailable), `ingest_frame(frame) -> HandFrame`,
+  `get_finger_state(hand_id, finger_id) -> FingerTrackingState`, `get_finger_states_for_hand`,
+  `get_tracked_finger_count()`, `is_hand_tracked(hand_id)`,
+  `get_hand_orientation(hand_id) -> {tracked, forward, palm_normal, timestamp_us}`,
+  `get_trajectory(hand_id, finger_id) -> Array[{timestamp_us, position}]` (copy),
+  `get_last_frame()`, `get_empty_frame_count()`, `reset()` (clears state, forwards reset to
+  provider, keeps binding).
+- `FingerTrackingState`: `hand_id`, `finger_id`, `valid` (true only when the current frame
+  has a valid fingertip on a tracked hand), `tip_position` (last valid, piano-local),
+  `tip_velocity_mps` (smoothed finite difference; zero on first observation, recovery,
+  duplicate timestamp or gap > `max_dt_us`; raw speed clamped to `max_tracked_speed_mps`),
+  `tip_speed_mps`, `direction` (normalized penultimate joint → tip), `flexion_deg` (sum of
+  chain bend angles), `confidence` 0..1, `confidence_source` (`"provider"`,
+  `"derived_coverage"`, `"none"`), `first_seen_us`, `last_seen_us`, `frames_tracked`.
+- Confidence: if `hand.confidence_available` → provider value clamped 0..1
+  (`"provider"`). Otherwise derived coverage = `0.85 * (valid chain joints / chain length) +
+  0.15 * (0.5 * (wrist valid + palm valid))` labelled `"derived_coverage"` — a skeleton
+  completeness quality, **not** a calibrated probability. Missing fingers get `valid=false`,
+  zero velocity/speed/confidence, `confidence_source="none"`, retaining last tip position.
+- Hand orientation: `forward` = normalized (middle MCP − wrist), else (palm − wrist);
+  `palm_normal` = normalized(forward × (index metacarpal − little metacarpal)) if available;
+  `tracked` true when wrist/palm/middle-MCP anchors are valid and hand tracked.
+- The desktop simulator in `Main._step_hand_simulation()` builds piano-local `HandFrame`s and
+  ingests them into the engine before contact recognition; no provider class is faked there.
 
 ## 4. Calibration contracts
 

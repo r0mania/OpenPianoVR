@@ -37,7 +37,7 @@ play or mute headset audio, stay spatially stable.
 
 - [x] Core domain model, calibration engine + profile persistence, MIDI parser + input
       engine (hot-plug/reconnect/sustain/pitch bend/CC), hand-contact engine, sensor fusion,
-      gameplay judge, placeholder synth — 91 passing unit tests.
+      gameplay judge, placeholder synth — 99 passing unit tests.
 - [x] World-locked spatial prototype scene (`PianoWorldAnchor → PianoRoot → KeyboardGeometry,
       FallingNotes, HitZone`) with desktop preview, XR entry path, utility HUD.
 - [x] Scripted end-to-end self-test: MIDI simulation hits → hand-contact estimated hits →

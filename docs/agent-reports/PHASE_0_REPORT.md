@@ -5,7 +5,7 @@
 | Date | 2026-12-26 |
 | Prepared by | Principal Architect / Technical Lead (reviewing four research agents + implementation) |
 | Status | Phase 0 **complete**; Phase 1 groundwork delivered (desktop/headless), hardware slice **not yet verified** |
-| Repository state | 3+ commits on `main`; 91 unit tests, scene smoke and scripted self-test passing; lint/format clean |
+| Repository state | 3+ commits on `main`; 99 unit tests, scene smoke and scripted self-test passing; lint/format clean |
 
 ## 1. Executive summary
 
@@ -52,6 +52,7 @@ System architecture is in `ARCHITECTURE.md`; contracts in `interfaces/CORE_CONTR
 
 - **Core engines (pure GDScript):**
   - `OPVRTypes`, `NormalizedHand`, `HandFrame`, `NoteDetection`, `PianoProfile`, `KeyGeometry`.
+  - `PianoHandTrackingEngine`, `HandTrackingProvider`/`NullHandTrackingProvider`, `FingerTrackingState` (10-finger derived state: velocity, bounded trajectories, flexion/orientation, provider/derived-coverage confidence).
   - `PianoCalibrationEngine` (validation, layout for 25–88 keys, hit testing, transforms) + `ProfileStore`.
   - `MidiParser` (running status, realtime, SysEx, pitch bend, malformed recovery) + `MidiInputEngine` (discovery, selection, connection, hot-plug, auto-reconnect, sustain/CC/pitch bend, all-notes-off, retrigger) over `MidiBackend`.
   - `PianoContactRecognitionEngine` (press criteria, hysteresis, chords, slide, occlusion grace → explicit UNCERTAIN, never CONFIRMED).
@@ -63,12 +64,12 @@ System architecture is in `ARCHITECTURE.md`; contracts in `interfaces/CORE_CONTR
   - Procedural keyboard from calibration layout; falling notes aligned to keys by song clock; XR origin/camera entry or desktop preview camera; head-relative utility HUD only.
   - Desktop two-row QWERTY simulation of both MIDI bytes and fingertip contact; sound-mode toggle (virtual synth vs physical muted); fingering mode toggle; demo score (*Ode to Joy* opening, public domain) with fingerings; in-app `--selftest`.
 - **Platform descriptors:** `PlatformCapabilities`, `PlatformProvider`, `GenericOpenXRProvider`, `MetaXRProvider`, `PicoXRProvider` (PICO 4 vs 4 Ultra differences preserved, `app_verified_on_device=false`).
-- **Tests/tooling:** 91 unit tests in 9 suites, scene smoke, scripted self-test, `scripts/test.sh`, `scripts/smoke.sh`, `Makefile`, `tools/check_docs.py`, `gdlintrc`, CI workflow, dev standards.
+- **Tests/tooling:** 99 unit tests in 9 suites, scene smoke, scripted self-test, `scripts/test.sh`, `scripts/smoke.sh`, `Makefile`, `tools/check_docs.py`, `gdlintrc`, CI workflow, dev standards.
 
 ### Delivery verification performed
 
 - `godot --headless --xr-mode off --path . --import` → success.
-- `./scripts/test.sh` → `TOTAL 91 PASS 91 FAIL 0` (~0.37 s).
+- `./scripts/test.sh` → `TOTAL 99 PASS 99 FAIL 0` (~0.45 s).
 - `./scripts/smoke.sh` → scene smoke 30 frames exit 0; self-test PASS:
   MIDI phase 6 judged / 6 confirmed / 6 perfect / 0 misses / combo 6;
   hand phase 3 estimated provisional hits; muted phase 5 hits with synth inactive;
