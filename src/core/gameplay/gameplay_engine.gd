@@ -76,6 +76,14 @@ func reset() -> void:
 			_states[note.id] = "PENDING"
 	_recompute_stats()
 
+## Switches between FREE and GUIDANCE fingering modes and recomputes statistics
+## for already-judged notes.
+func set_fingering_mode(mode: int) -> void:
+	if mode != OPVRTypes.FingeringMode.FREE and mode != OPVRTypes.FingeringMode.GUIDANCE:
+		return
+	fingering_mode = mode
+	_recompute_stats()
+
 func set_timing_windows(p_perfect_us: int, p_great_us: int, p_good_us: int) -> void:
 	perfect_window_us = maxi(0, p_perfect_us)
 	great_window_us = maxi(perfect_window_us, p_great_us)
