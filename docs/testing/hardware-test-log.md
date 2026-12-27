@@ -27,14 +27,15 @@ keyboard attached, Godot 4.8-stable official Linux binary).
 
 | Date | Check | Command | Result |
 |---|---|---|---|
-| 2026-12-26 | Unit tests (99) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 108 PASS 108 FAIL 0` (~0.5 s) |
+| 2026-12-26 | Unit tests (99 at that snapshot) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 99 PASS 99 FAIL 0` (~0.45 s) |
 | 2026-12-26 | GDScript format | `gdformat --check src tests` (gdtoolkit 4.8.0) | PASS — 43 files unchanged |
 | 2026-12-26 | GDScript lint | `gdlint src tests` | PASS — no problems |
 | 2026-12-26 | Scene smoke (30 frames, headless, desktop preview) | `godot --headless --xr-mode off --path . --quit-after 30` | PASS — exits 0; desktop preview message (harmless AudioStreamGenerator leak warning at forced `--quit-after`) |
 | 2026-12-26 | End-to-end self-test | `godot --headless --xr-mode off --path . -- --selftest` | PASS — MIDI 6 perfect confirmed; hand contact 3 provisional hits; muted 5 hits with synth inactive; toggle/restart verified |
-| 2026-12-27 | Unit tests (108) incl. practice core | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 108 PASS 108 FAIL 0` (~0.5 s); new `test_practice.gd` (9 tests): metronome, hand filter/slice, validation, speed/pause clock, finish rules, loop wrap/pass stats, hand practice/fingering, speed+loop+metronome toggles |
+| 2026-12-27 | Unit tests (111) incl. practice core + contact guards | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 111 PASS 111 FAIL 0` (~0.45 s); new `test_practice.gd` (9 tests): metronome, hand filter/slice, validation, speed/pause clock, finish rules, loop wrap/pass stats, hand practice/fingering, speed+loop+metronome toggles; `test_contact_engine.gd` +3 guard tests (tracking-loss re-press guard, other-key/exit re-arm, sticky key lock) |
 | 2026-12-27 | End-to-end self-test + practice controls | `GODOT_BIN=... ./scripts/smoke.sh` | PASS — existing phases unchanged; F7 metronome, F4 loop (12 notes in 4.0–8.0 s), F3 hand filter (left 4 / right 8 / both), loop off (24 notes), F6 speed cycle 0.75x → 1.0x verified |
-| 2026-12-27 | Simulation parity benchmark (L2b, **not hardware**) | `GODOT_BIN=... ./scripts/benchmark.sh` | PASS — 46-note score, 5 modes: F1 1.000 (MIDI/clean/noisy/combined); stress (117 ms blackout beyond grace) F1 0.948 with 5 extras in hand-only; combined MIDI+hand 0 extras, finger 46/46, chords 6/6. See `SIMULATED_PARITY_BENCHMARK.md` |
+| 2026-12-27 | Simulation parity benchmark (L2b, **not hardware**) — first run | `GODOT_BIN=... ./scripts/benchmark.sh` | PASS (thresholds) — 46-note score, 5 modes: F1 1.000 (MIDI/clean/noisy/combined); stress (117 ms blackout beyond grace) F1 0.948 with 5 extras in hand-only (found defects → ADR-0014) |
+| 2026-12-27 | Simulation parity benchmark (L2b, **not hardware**) — after ADR-0014 | `GODOT_BIN=... ./scripts/benchmark.sh` | PASS — all 5 modes: 46/46 hits, 0 extras, F1 1.000, chords 6/6; combined finger 46/46; hand-only bias −12.1/−13.9 ms, MAE 13.0/15.5 ms, P95 33.0/33.3 ms (synthetic). See `SIMULATED_PARITY_BENCHMARK.md` |
 | 2026-12-26 | OpenXR runtime | host has no XR runtime | Not available on dev host (expected) |
 
 ## 3. Device test entries

@@ -556,3 +556,154 @@ func test_unconfigured_untracked_and_outside_inputs() -> void:
 	engine.reset()
 	assert_eq(engine.get_active_press_count(), 0)
 	assert_eq(engine.get_all_states().size(), 0)
+
+
+func test_tracking_lost_does_not_re_press_until_finger_lifts() -> void:
+	var events: Array[NoteDetection] = _press_right_index_c4(0)
+	assert_eq(events.size(), 1, "press at 20 ms")
+	# Hand disappears at 30 ms; grace expires at 110 ms -> UNCERTAIN tracking_lost.
+	assert_eq(_empty_step(30000).size(), 0)
+	assert_eq(_empty_step(109000).size(), 0)
+	events = _empty_step(110000)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
+	assert_eq(events[0].status, OPVRTypes.DetectionStatus.UNCERTAIN)
+	assert_eq(events[0].reason, "tracking_lost")
+	assert_eq(engine.get_active_press_count(), 0)
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["suppress_midi"]), 60)
+	# Finger reappears still deep on the same key: must NOT retrigger while it stays
+	# in contact with that key (depth alone, dwell or downward velocity are ignored).
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.002)}, 120000)], 120000
+	)
+	assert_eq(events.size(), 0, "no fresh onset while resting on the lost key")
+	for ts in [130000, 140000, 150000, 160000]:
+		events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.003)}, ts)], ts)
+		assert_eq(events.size(), 0, "guard must hold across dwell frames")
+		assert_eq(engine.get_active_press_count(), 0)
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["suppress_midi"]), 60)
+	# Lifting above the exit threshold re-arms the finger without emitting anything.
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.030)}, 170000)], 170000
+	)
+	assert_eq(events.size(), 0)
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["suppress_midi"]), -1)
+	# A genuine new press after the lift is detected normally.
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.005)}, 180000)], 180000
+	)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_ON)
+	assert_eq(events[0].midi_note, 60)
+	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
+
+
+func test_tracking_lost_guard_rearms_on_other_key_or_keyboard_exit() -> void:
+	# Reappearing directly on a different key during the guard applies normal press rules.
+	var events: Array[NoteDetection] = _press_right_index_c4(0)
+	assert_eq(events.size(), 1)
+	assert_eq(_empty_step(30000).size(), 0)
+	events = _empty_step(110000)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].reason, "tracking_lost")
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(64, 0.003)}, 120000)], 120000
+	)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_ON)
+	assert_eq(events[0].midi_note, 64, "different key is not blocked by the old key's guard")
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["suppress_midi"]), -1)
+	# Guard also clears when valid tracking is seen outside the keyboard, and when the
+	# finger reappears on the same key already lifted; the next press then works.
+	engine.reset()
+	events = _press_right_index_c4(200000)
+	assert_eq(events.size(), 1)
+	events = _empty_step(230000)
+	assert_eq(events.size(), 0)
+	events = _empty_step(310000)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].reason, "tracking_lost")
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: Vector3(5.0, 0.02, -0.04)}, 320000)], 320000
+	)
+	assert_eq(events.size(), 0)
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["suppress_midi"]), -1)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.070)}, 330000)], 330000
+	)
+	assert_eq(events.size(), 0)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _white_point(60, 0.004)}, 340000)], 340000
+	)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_ON)
+	assert_eq(events[0].midi_note, 60)
+	assert_eq(events[0].status, OPVRTypes.DetectionStatus.ESTIMATED)
+
+
+func _black_tip(midi_note: int, clearance: float, x_offset: float = 0.0) -> Vector3:
+	var point: Vector3 = _black_point(midi_note, clearance)
+	point.x += x_offset
+	return point
+
+
+func test_sticky_key_lock_prevents_jitter_slide_across_black_key_edge() -> void:
+	# F#4 (MIDI 66) is a 13.7 mm wide black key; its footprint edge is 6.85 mm from centre.
+	var events: Array[NoteDetection] = []
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.050)}, 0)], 0)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.020)}, 10000)], 10000)
+	)
+	assert_eq(events.size(), 0)
+	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.003)}, 20000)], 20000)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_ON)
+	assert_eq(events[0].midi_note, 66)
+	assert_eq(engine.get_active_press_count(), 1)
+	# 9 mm left of centre is ~2.15 mm outside the black-key footprint (over the white F4
+	# column). Within the 4 mm key-lock tolerance the press must stay locked to F#4.
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.003, -0.009)}, 30000)], 30000
+	)
+	assert_eq(events.size(), 0, "lateral jitter just outside the edge must not release/slide")
+	assert_eq(engine.get_active_press_count(), 1)
+	assert_eq(int(engine.get_finger_state(OPVRTypes.HandId.RIGHT, 2)["key_midi"]), 66)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.004, -0.009)}, 40000)], 40000
+	)
+	assert_eq(events.size(), 0)
+	# 12 mm left of centre is ~5.15 mm outside the footprint (> 4 mm): a real slide. The
+	# old key releases and the white key below is not pressed (clearance 16 mm > 10 mm).
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.004, -0.012)}, 50000)], 50000
+	)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
+	assert_eq(events[0].midi_note, 66)
+	assert_eq(events[0].reason, "slid_to_other_key")
+	assert_eq(engine.get_active_press_count(), 0)
+	# Returning onto the black key triggers a fresh deep press on F#4.
+	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.003)}, 60000)], 60000)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_ON)
+	assert_eq(events[0].midi_note, 66)
+	# Tolerance is a tunable: setting it to 0 restores immediate slide on edge crossing.
+	engine.reset()
+	engine.key_lock_tolerance_m = 0.0
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.050)}, 100000)], 100000)
+	)
+	events.append_array(
+		_step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.020)}, 110000)], 110000)
+	)
+	events = _step([_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.003)}, 120000)], 120000)
+	assert_eq(events.size(), 1)
+	events = _step(
+		[_make_hand(OPVRTypes.HandId.RIGHT, {2: _black_tip(66, 0.003, -0.009)}, 130000)], 130000
+	)
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event_type, OPVRTypes.NoteEventType.NOTE_OFF)
+	assert_eq(events[0].midi_note, 66)
+	assert_eq(events[0].reason, "slid_to_other_key")

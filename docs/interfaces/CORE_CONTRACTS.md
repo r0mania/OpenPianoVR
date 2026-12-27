@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline (Phase 0/1); code-verified by 108 tests |
+| Status | Baseline (Phase 0/1); code-verified by 111 tests |
 | Date | 2026-12-26 |
 | Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
 | Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
@@ -187,9 +187,9 @@ Status semantics:
 - Configure: `configure(profile, layout)` (resets state); `is_configured()`; `reset()`.
 - Tunables (defaults): `hover_distance_m=0.060`, `press_enter_distance_m=0.010`,
   `deep_press_distance_m=0.004`, `press_exit_distance_m=0.022`, `edge_tolerance_m=0.0`,
-  `min_press_speed_mps=0.04`, `min_dwell_us=25000`, `occlusion_grace_us=80000`,
-  `max_dt_us=100000`, `min_tracking_confidence=0.20`, `max_confidence=0.90`,
-  `velocity_smoothing=0.5`.
+  `key_lock_tolerance_m=0.004`, `min_press_speed_mps=0.04`, `min_dwell_us=25000`,
+  `occlusion_grace_us=80000`, `max_dt_us=100000`, `min_tracking_confidence=0.20`,
+  `max_confidence=0.90`, `velocity_smoothing=0.5`.
 - `evaluate(frame: HandFrame, timestamp_us: int) -> Array[NoteDetection]`: call every tick,
   even with empty frames (advances occlusion timers). Clears `key_index` from layout.
 - Internal state per `(hand_id, finger_id)`: `IDLE`, `APPROACHING`, `PRESSED`, `OCCLUDED`.
@@ -202,6 +202,14 @@ Status semantics:
     status `ESTIMATED` reasons `lifted`, `left_key_zone`, `slid_to_other_key`,
     `released_after_occlusion`; or `UNCERTAIN` confidence 0.15 `tracking_lost`.
   - No event is ever `CONFIRMED`.
+  - Re-association guard (ADR-0014): the per-finger state field `suppress_midi` holds the
+    key of the last `tracking_lost` release (`-1` when none). While tracking is reliable
+    and the fingertip is on that key with clearance < exit threshold, no press is emitted;
+    the field clears on lift to/above exit threshold, on a key change, or on valid tracking
+    outside the keyboard (`key == null`).
+  - Sticky key lock (ADR-0014): while `PRESSED`, the candidate key stays the pressed key
+    when the raw candidate differs, provided horizontal distance from the pressed key
+    footprint ≤ `key_lock_tolerance_m` and clearance to the pressed key < exit threshold.
 - Press criteria, hysteresis, slide, occlusion rules: `TECHNICAL_REQUIREMENTS.md` §3.3.
 
 ## 7. Sensor fusion contract

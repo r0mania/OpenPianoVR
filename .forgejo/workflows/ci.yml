@@ -47,7 +47,7 @@ jobs:
       - name: Headless import
         run: "$GODOT_BIN" --headless --xr-mode off --path . --import
 
-      - name: Unit tests (108 tests)
+      - name: Unit tests (111 tests)
         run: ./scripts/test.sh
 
       - name: Scene smoke + end-to-end self-test

@@ -82,11 +82,17 @@ jitter sigma 10 ms (clamped +/-30 ms), MIDI transport +3 ms
 | MIDI bytes only (ideal +3 ms latency, human jitter) | 46 | 46 | 0 | 0 | 1.000 (1.000/1.000) | +2.9 ms | 7.6 ms | 19.9 ms | n/a | 6/6 |
 | Hand contact clean (60 Hz synthetic fingertips) | 46 | 46 | 0 | 0 | 1.000 (1.000/1.000) | -12.1 ms | 13.0 ms | 33.0 ms | 100.0% (46C/0W/0U) | 6/6 |
 | Hand contact noisy (jitter, 3% drops, 67 ms blackout in grace) | 46 | 46 | 0 | 0 | 1.000 (1.000/1.000) | -12.1 ms | 13.0 ms | 33.3 ms | 100.0% (46C/0W/0U) | 6/6 |
-| Hand contact stress (jitter, 8% drops, 117 ms blackout beyond grace) | 46 | 46 | 0 | 5 | 0.948 (0.902/1.000) | -13.9 ms | 15.5 ms | 33.3 ms | 100.0% (46C/0W/0U) | 6/6 |
+| Hand contact stress (jitter, 8% drops, 117 ms blackout beyond grace) | 46 | 46 | 0 | 0 | 1.000 (1.000/1.000) | -13.9 ms | 15.5 ms | 33.3 ms | 100.0% (46C/0W/0U) | 6/6 |
 | MIDI + hand contact (one fusion: confirmation + finger attach) | 46 | 46 | 0 | 0 | 1.000 (1.000/1.000) | +2.9 ms | 7.6 ms | 19.9 ms | 100.0% (46C/0W/0U) | 6/6 |
 
-False activations per 100 notes: 0.00, 0.00, 0.00, 10.87, 0.00
+False activations per 100 notes: 0.00, 0.00, 0.00, 0.00, 0.00
 ```
+
+**Regression history (same run):** on the first run of this benchmark (before ADR-0014) the
+stress profile produced **5 extras (10.87/100 notes), F1@50 ms 0.948**; after the
+tracking-loss re-association guard it dropped to 1 extra (F1 0.989, caused by lateral
+jitter across a black-key edge); after adding the sticky key lock it reached 0 extras and
+F1 1.000. Both fixes are covered by unit tests in `tests/test_contact_engine.gd`.
 
 Reproduce with `./scripts/benchmark.sh`; the seeds and frame step are fixed.
 
@@ -103,19 +109,23 @@ Reproduce with `./scripts/benchmark.sh`; the seeds and frame step are fixed.
   fingertip tracking satisfies neither the curve nor the 60 Hz ideal.
 - **Grace window works:** the noisy profile's 67 ms blackout (inside the 80 ms occlusion
   grace) produces zero releases, zero extras and no retriggers.
-- **Known failure mode quantified:** when tracking is lost for **longer than** the grace
-  window while notes are held (stress: 117 ms), the contact engine emits `UNCERTAIN`
-  `tracking_lost` releases and then fresh `ESTIMATED` onsets when the fingers reappear on
-  the same keys. In hand-only mode this yielded **5 extra activations (10.87 per 100
-  notes)** and F1@50 ms = 0.948 while recall stayed 1.0. In the **MIDI + hand** mode the
-  same performance produced zero extras because MIDI remains authoritative for held notes
-  and fusion suppresses duplicate/re-press estimates. This is exactly the sort of
-  difference Phase 2 must address (candidate mitigations: a re-association window that
-  suppresses same-key estimated re-presses shortly after a `tracking_lost` release, or
-  faster recovery of the raw tracking source).
+- **Failure modes found and fixed (ADR-0014):** the first run exposed two hand-only
+  defects. (a) Tracking loss **longer than** the grace window during held notes emitted
+  `UNCERTAIN tracking_lost`, then a fresh `ESTIMATED` onset when fingers reappeared on the
+  same deep keys → 5 extras (10.87 per 100 notes), F1 0.948. (b) Lateral jitter (~3 mm
+  σ) across a narrow black-key edge caused a slide-release and re-press → 1 more extra.
+  Fixes: a re-association guard (suppress same-key re-press after `tracking_lost` until the
+  fingertip lifts or moves to another key) and a sticky key lock while pressed (4 mm
+  tolerance outside the pressed key footprint). After both fixes the stress profile again
+  reaches 46/46 hits, 0 extras, F1 1.000. MIDI+hand mode never showed extras because MIDI
+  stays authoritative for held notes.
 - **Fusion correlation works:** with both streams, all 46 notes are confirmed by MIDI and
   carry the correct finger (via inherited estimate or `FINGER_ASSIGNED`), with timestamps
   following MIDI (+2.9 ms bias, MAE 7.6 ms, P95 19.9 ms).
+- **Not a real-world margin claim:** these clean results were obtained with synthetic
+  noise models designed by us. Real jitter, dropouts and occlusion bursts on headsets can
+  be larger and structured (e.g. fingers occluded by the other hand); Phase 2 T6 must
+  measure them.
 
 ## 6. What this benchmark does NOT show
 
@@ -132,9 +142,10 @@ Reproduce with `./scripts/benchmark.sh`; the seeds and frame step are fixed.
 1. Add a capture/replay format for real recordings: OpenXR hand joint frames + MIDI ground
    truth + timestamps, replayed through the same `HandFrame`/`MidiRawPacket` inputs so
    thresholds can be tuned offline and compared against the same metrics.
-2. Mitigate the `tracking_lost` re-press duplicate in fusion/contact and re-run the stress
-   profile as a regression check.
-3. Extend the score with ornaments/trills, hand-crossing passages and longer pedalled
+2. Extend the score with ornaments/trills, hand-crossing passages and longer pedalled
    holds once the contact engine supports per-finger sustain-like holds.
-4. On hardware availability, run T6 (`HARDWARE_TEST_PLAN.md`) and publish real metrics
+3. On hardware availability, run T6 (`HARDWARE_TEST_PLAN.md`) and publish real metrics
    alongside these simulation numbers, clearly separated.
+
+*(Tracking-loss re-press duplicates and black-key edge jitter were mitigated in ADR-0014
+and are now covered by unit tests and this benchmark's stress profile.)*

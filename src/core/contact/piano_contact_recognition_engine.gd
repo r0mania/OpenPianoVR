@@ -36,6 +36,10 @@ var press_enter_distance_m: float = 0.010
 var deep_press_distance_m: float = 0.004
 var press_exit_distance_m: float = 0.022
 var edge_tolerance_m: float = 0.0
+## While a finger is pressed, it stays locked to that key until its fingertip moves
+## farther than this horizontal distance outside the key footprint (prevents key
+## flicker/re-press from lateral tracking jitter across narrow black-key edges).
+var key_lock_tolerance_m: float = 0.004
 var min_press_speed_mps: float = 0.04
 var min_dwell_us: int = 25000
 var occlusion_grace_us: int = 80000
@@ -104,6 +108,7 @@ func _ensure_state(hand_id: int, finger_id: int) -> Dictionary:
 			"occluded_since_us": 0,
 			"zone_key_midi": -1,
 			"in_zone_since_us": 0,
+			"suppress_midi": -1,
 			"press_velocity_mps": 0.0,
 			"velocity_y_mps": 0.0,
 			"confidence": 0.0,
@@ -196,10 +201,14 @@ func _process_unreliable_finger(st: Dictionary, now_us: int, events: Array[NoteD
 	if state == ContactState.OCCLUDED:
 		var elapsed: int = now_us - int(st["occluded_since_us"])
 		if elapsed >= occlusion_grace_us:
+			var lost_midi: int = int(st["key_midi"])
 			_emit_release(
 				st, events, now_us, OPVRTypes.DetectionStatus.UNCERTAIN, 0.15, "tracking_lost"
 			)
 			_reset_state_after_release(st)
+			# Do not emit a fresh estimated press if the finger reappears still resting
+			# on this key; re-arm only after it lifts or moves to another key.
+			st["suppress_midi"] = lost_midi
 		return
 	# IDLE / APPROACHING: nothing to emit, just forget transient approach data.
 	st["state"] = ContactState.IDLE
@@ -234,6 +243,18 @@ func _process_tracked_finger(
 		state = int(st["state"])
 
 	var key: KeyGeometry = _find_candidate_key(tip)
+	# Sticky key lock: while pressed, keep the current key as long as the fingertip is
+	# within key_lock_tolerance_m of its footprint and not lifted above the exit band.
+	if state == ContactState.PRESSED and (key == null or key.midi_note != int(st["key_midi"])):
+		var locked_key: KeyGeometry = PianoCalibrationEngine.find_key_by_midi(
+			_layout, int(st["key_midi"])
+		)
+		if (
+			locked_key != null
+			and locked_key.horizontal_distance_xz(tip.x, tip.z) <= key_lock_tolerance_m
+			and (tip.y - locked_key.top_y) <= press_exit_distance_m
+		):
+			key = locked_key
 	var vy: float = 0.0
 	if dt_us > 0 and dt_us <= max_dt_us:
 		var raw_vy: float = (
@@ -270,6 +291,8 @@ func _process_tracked_finger(
 
 	# Finger left the keyboard footprint.
 	if key == null:
+		# Valid tracking away from the keyboard ends any post-loss re-association hold.
+		st["suppress_midi"] = -1
 		if state == ContactState.PRESSED:
 			_emit_release(
 				st,
@@ -286,6 +309,23 @@ func _process_tracked_finger(
 	var clearance: float = tip.y - key.top_y
 	var in_zone: bool = clearance <= press_enter_distance_m
 	st["candidate_midi"] = key.midi_note
+
+	# Tracking-loss re-association guard: after an UNCERTAIN tracking_lost release,
+	# a finger that reappears still resting on the same key must not produce a fresh
+	# ESTIMATED press (it would duplicate the note that was already held). Wait until
+	# the finger lifts above the exit threshold or moves to a different key.
+	var suppressed_midi: int = int(st["suppress_midi"])
+	if suppressed_midi >= 0 and state != ContactState.PRESSED:
+		if key.midi_note != suppressed_midi or clearance >= press_exit_distance_m:
+			st["suppress_midi"] = -1
+		else:
+			st["state"] = (
+				ContactState.APPROACHING if clearance <= hover_distance_m else ContactState.IDLE
+			)
+			st["zone_key_midi"] = -1
+			st["in_zone_since_us"] = 0
+			st["confidence"] = 0.0
+			return
 
 	if state == ContactState.PRESSED:
 		if key.midi_note == int(st["key_midi"]):

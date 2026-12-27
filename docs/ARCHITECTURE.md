@@ -5,7 +5,7 @@
 | Status | Approved baseline (Phase 0/1), implementation status annotated |
 | Date | 2026-12-26 |
 | Authority | Principal Architect; changes require ADR (`docs/adr/`) |
-| Code baseline | 108 headless tests + scene smoke + scripted end-to-end self-test passing |
+| Code baseline | 111 headless tests + scene smoke + scripted end-to-end self-test + simulation parity benchmark passing |
 
 ## 1. Architectural goals
 
@@ -87,7 +87,7 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd` | Capability descriptors mirroring the matrix | Implemented as descriptors only |
 | Spatial | `spatial/piano_world_anchor.gd`, `piano_keyboard_view.gd`, `falling_notes_view.gd` | World anchor, procedural keyboard, note cascade | Implemented (prototype) |
 | App | `app/main.gd`, `app/demo_score.gd` | Scene bootstrap, XR entry, desktop QWERTY simulation, HUD, audio pump, selftest | Implemented (prototype) |
-| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 11 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 108 tests passing |
+| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 11 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 111 tests passing |
 
 Not yet implemented (interfaces/designs exist or are referenced): native OpenXR hand
 provider, Android MIDI plugin/backend, calibration wizard UI, camera/visual pipeline,

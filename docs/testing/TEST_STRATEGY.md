@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active baseline |
 | Date | 2026-12-26 |
-| Automated suites | 108 unit tests (11 files) + scene smoke + scripted end-to-end self-test |
+| Automated suites | 111 unit tests (11 files) + scene smoke + scripted end-to-end self-test |
 | Hardware status | **Not yet verified (no hardware attached)** |
 
 ## 1. Verification levels
@@ -12,7 +12,7 @@
 | Level | What | Command | Runs where | Status |
 |---|---|---|---|---|
 | L0 Static | Godot import/parse, `gdformat --check`, `gdlint`, docs/licence completeness | `make lint docs-check` + `godot --import` | Local + CI | Passing locally (`gdtoolkit 4.8.0`) |
-| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **108/108 passing** |
+| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **111/111 passing** |
 | L2 App simulation | Scene boots 30 frames headless; scripted end-to-end flow (`-- --selftest`) incl. practice controls | `./scripts/smoke.sh` / `make smoke` | Headless Linux | **Passing** |
 | L2b Simulation benchmark | 46-note score through MIDI, synthetic hand contact (clean/noisy/stress) and combined fusion; metrics + threshold check | `./scripts/benchmark.sh` / `make benchmark` | Headless Linux | **Passing** (simulation only; see `SIMULATED_PARITY_BENCHMARK.md`) |
 | L3 Hardware | Real headset/keyboard/audio tests per `HARDWARE_TEST_PLAN.md` | Manual procedures | Quest 3 / PICO 4 / PICO 4 Ultra + MIDI keyboards | **Not executed** |
@@ -36,7 +36,7 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the offici
 - `tests/helpers/mock_midi_backend.gd` simulates devices, hot-plug/unplug, open failures,
   raw packet injection; `tests/test_contact_engine.gd` synthesises piano-local fingertips.
 
-## 3. Suite map (108 tests)
+## 3. Suite map (111 tests)
 
 | Suite | Tests | Covers |
 |---|---|---|
@@ -45,7 +45,7 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the offici
 | `test_calibration.gd` | 9 | 88/76/61/49/25-key profiles, layout contiguity, black-key geometry/offsets, hit testing (black/white/gap/outside), transform roundtrip, validation failures, JSON roundtrip, profile store lifecycle |
 | `test_midi_parser.gd` | 12 | Note On/Off, velocity-0 release, running status + split packets, realtime interleaving order, SysEx + realtime, SysEx/running-status reset, interrupted SysEx, system common, 14-bit pitch bend, 1-data-byte messages, malformed recovery, reset |
 | `test_midi_engine.gd` | 10 | discovery/select/connect, note on/off + timestamps + device filtering, running status + sustain + pitch bend + CC121/123/120, retrigger ordering, explicit disconnect + no auto reconnect, hot-unplug + replug reconnect, failed-open cooldown, device switching + parser reset, multi-channel raw bytes |
-| `test_contact_engine.gd` | 13 | hover/proximity never triggers, press/hold/release + hysteresis, slow dwell press, black vs white zone selection, chords (both hands), occlusion hold/resume, grace expiry → UNCERTAIN, return-away release, long gap, low confidence, slide, chatter, unconfigured/untracked/outside inputs/reset |
+| `test_contact_engine.gd` | 14 | hover/proximity never triggers, press/hold/release + hysteresis, slow dwell press, black vs white zone selection, chords (both hands), occlusion hold/resume, grace expiry → UNCERTAIN, return-away release, long gap, low confidence, slide, chatter, unconfigured/untracked/outside inputs/reset; tracking-loss re-press guard (hold until lift, re-arm on other key/exit), sticky key lock at black-key edges (+3 tests) |
 | `test_sensor_fusion.gd` | 15 | MIDI authority, hand-only estimated, hand→MIDI supersede + finger inherit, MIDI→hand FINGER_ASSIGNED, attach window, attach to finger-less non-MIDI confirmed, stale estimate absorption, 2-source non-MIDI confirmation, low/uncertain confidence, uncertain baseline + 2 qualified sources, self-confirm capping, policy disable, fresh onset after window, uncertain release + monotonic ids, invalid passthrough/reset |
 | `test_gameplay.gd` | 14 | timing boundaries, misses at boundary once-only, extra notes + nearest pending, free fingering, guidance correct/wrong/unknown, provisional upgrade in place, accept_estimated off / uncertain ignored, FINGER_ASSIGNED updates, combo order, missed note not revived, no finger on miss, mode switch recomputation, window clamping, reset/setup |
 | `test_practice.gd` | 9 | metronome grid/accents/ranges/origin/clamping; timeline filter_by_hand and slice boundaries (no source mutation, renumbered ids); session option validation; speed/pause/resume/offset clock; finish rules (tail, pending notes, empty section, once-only signal); loop wrap beats/pass stats/gameplay reset/multi-wrap; hand-filtered practice + fingering switching; speed+loop+metronome toggles and restart |
@@ -102,8 +102,10 @@ hand contact, noisy hand contact (jitter/drops/67 ms blackout within grace), str
 contact (jitter/drops/117 ms blackout beyond grace) and MIDI + hand through one fusion.
 It computes onset F1@±50 ms, precision/recall, timing bias/MAE/P95, finger top-1, chord
 exactness and extras/100 notes, and fails on regression thresholds. Full methodology,
-results and limitations are in `SIMULATED_PARITY_BENCHMARK.md`. **It is not hardware
-validation and does not satisfy the Phase 2 parity gates.**
+results and limitations are in `SIMULATED_PARITY_BENCHMARK.md`. The first run uncovered
+hand-only re-press and black-key-edge defects; both were fixed under ADR-0014 (contact
+recovery guards) and are now covered by unit tests and the stress profile. **It is not
+hardware validation and does not satisfy the Phase 2 parity gates.**
 
 ## 6. What is NOT tested automatically
 

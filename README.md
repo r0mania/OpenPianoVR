@@ -46,7 +46,7 @@ No paid tools or services are required.
 godot --path . --xr-mode off
 # or simply `godot --path .` (if no OpenXR runtime is present Godot falls back to desktop)
 
-# Run the unit tests (108 tests, dependency-free runner)
+# Run the unit tests (111 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
 # Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted -> practice controls)
@@ -116,7 +116,7 @@ src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
 src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider, MetaXRProvider, PicoXRProvider
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 11 suites (108 tests)
+tests/             Dependency-free GDScript test runner + 11 suites (111 tests)
 scripts/           test.sh, smoke.sh, benchmark.sh
 tools/             check_docs.py (docs/compliance check), parity_benchmark.gd (simulation benchmark)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)

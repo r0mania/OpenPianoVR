@@ -41,13 +41,20 @@ const FINGER_R: int = OPVRTypes.HandId.RIGHT
 
 ## Synthetic tracking-noise profiles. The blackout begins at ~9.35 s, during the first
 ## held chord (C major, 9.0-9.8 s); frame index 561 * 16667 us.
-const TRACKING_CLEAN := {"jitter_x_m": 0.0, "jitter_y_m": 0.0, "drop_rate": 0.0, "blackout_frames": 0}
-const TRACKING_NOISY := {"jitter_x_m": 0.0010, "jitter_y_m": 0.0015, "drop_rate": 0.03, "blackout_frames": 4}
-const TRACKING_STRESS := {"jitter_x_m": 0.0025, "jitter_y_m": 0.0030, "drop_rate": 0.08, "blackout_frames": 7}
+const TRACKING_CLEAN := {
+	"jitter_x_m": 0.0, "jitter_y_m": 0.0, "drop_rate": 0.0, "blackout_frames": 0
+}
+const TRACKING_NOISY := {
+	"jitter_x_m": 0.0010, "jitter_y_m": 0.0015, "drop_rate": 0.03, "blackout_frames": 4
+}
+const TRACKING_STRESS := {
+	"jitter_x_m": 0.0025, "jitter_y_m": 0.0030, "drop_rate": 0.08, "blackout_frames": 7
+}
 const BLACKOUT_START_FRAME := 561
 
 var _profile: PianoProfile
 var _layout: Array[KeyGeometry]
+
 
 func _init() -> void:
 	_profile = PianoProfile.new()
@@ -56,9 +63,27 @@ func _init() -> void:
 	var perf: Dictionary = _build_performance_times(timeline)
 	var results: Array[Dictionary] = []
 	results.append(_run_midi_only(timeline, perf))
-	results.append(_run_hand_only(timeline, perf, TRACKING_CLEAN, "Hand contact clean (60 Hz synthetic fingertips)"))
-	results.append(_run_hand_only(timeline, perf, TRACKING_NOISY, "Hand contact noisy (jitter, 3% drops, 67 ms blackout in grace)"))
-	results.append(_run_hand_only(timeline, perf, TRACKING_STRESS, "Hand contact stress (jitter, 8% drops, 117 ms blackout beyond grace)"))
+	results.append(
+		_run_hand_only(
+			timeline, perf, TRACKING_CLEAN, "Hand contact clean (60 Hz synthetic fingertips)"
+		)
+	)
+	results.append(
+		_run_hand_only(
+			timeline,
+			perf,
+			TRACKING_NOISY,
+			"Hand contact noisy (jitter, 3% drops, 67 ms blackout in grace)"
+		)
+	)
+	results.append(
+		_run_hand_only(
+			timeline,
+			perf,
+			TRACKING_STRESS,
+			"Hand contact stress (jitter, 8% drops, 117 ms blackout beyond grace)"
+		)
+	)
 	results.append(_run_combined(timeline, perf))
 	print(_format_report(timeline, results))
 	var check: bool = OS.get_cmdline_user_args().has("--check")
@@ -71,10 +96,12 @@ func _init() -> void:
 		print("PARITY BENCHMARK CHECK: PASS")
 	quit(0)
 
+
 # ---------------------------------------------------------------------------
 # Benchmark score (46 notes): scale, fast passage, chords, repeated notes, LH chords,
 # black-key passage
 # ---------------------------------------------------------------------------
+
 
 func _entry(midi: int, start_s: float, dur_s: float, hand: int, finger: int) -> Dictionary:
 	return {
@@ -86,19 +113,32 @@ func _entry(midi: int, start_s: float, dur_s: float, hand: int, finger: int) -> 
 		"velocity": 84,
 	}
 
+
 func _build_timeline() -> MusicalTimeline:
 	var e: Array = []
 	# A. Right-hand ascending C major scale, 0.5 s spacing (8 notes).
 	var a_scale: Array = [
-		[60, 2.0, 1], [62, 2.5, 2], [64, 3.0, 3], [65, 3.5, 4],
-		[67, 4.0, 5], [69, 4.5, 1], [71, 5.0, 2], [72, 5.5, 3],
+		[60, 2.0, 1],
+		[62, 2.5, 2],
+		[64, 3.0, 3],
+		[65, 3.5, 4],
+		[67, 4.0, 5],
+		[69, 4.5, 1],
+		[71, 5.0, 2],
+		[72, 5.5, 3],
 	]
 	for item in a_scale:
 		e.append(_entry(item[0], item[1], 0.35, FINGER_R, item[2]))
 	# B. Fast descending passage, 0.25 s spacing (8 notes, 120 BPM eighths).
 	var b_fast: Array = [
-		[72, 6.25, 3], [71, 6.5, 2], [69, 6.75, 1], [67, 7.0, 2],
-		[65, 7.25, 3], [64, 7.5, 2], [62, 7.75, 1], [60, 8.0, 2],
+		[72, 6.25, 3],
+		[71, 6.5, 2],
+		[69, 6.75, 1],
+		[67, 7.0, 2],
+		[65, 7.25, 3],
+		[64, 7.5, 2],
+		[62, 7.75, 1],
+		[60, 8.0, 2],
 	]
 	for item in b_fast:
 		e.append(_entry(item[0], item[1], 0.2, FINGER_R, item[2]))
@@ -134,11 +174,14 @@ func _build_timeline() -> MusicalTimeline:
 	e.append(_entry(50, 16.5, 0.8, FINGER_L, 4))
 	e.append(_entry(57, 16.5, 0.8, FINGER_L, 2))
 	# F. Black-key passage (C#4 D#4 F#4 G#4 A#4), 0.25 s spacing (5 notes).
-	var f_black: Array = [[61, 17.5, 2], [63, 17.75, 3], [66, 18.0, 4], [68, 18.25, 5], [70, 18.5, 4]]
+	var f_black: Array = [
+		[61, 17.5, 2], [63, 17.75, 3], [66, 18.0, 4], [68, 18.25, 5], [70, 18.5, 4]
+	]
 	for item in f_black:
 		e.append(_entry(item[0], item[1], 0.2, FINGER_R, item[2]))
 	var timeline: MusicalTimeline = MusicalTimeline.from_note_list(e, "simulated parity benchmark")
 	return timeline
+
 
 ## Deterministic human timing offsets per note (same for every mode), in microseconds.
 func _build_performance_times(timeline: MusicalTimeline) -> Dictionary:
@@ -147,14 +190,20 @@ func _build_performance_times(timeline: MusicalTimeline) -> Dictionary:
 	for note in timeline.notes:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 20261227 + note.id * 7919
-		var offset: float = clampf(rng.randfn(0.0, HUMAN_JITTER_SIGMA_US), -float(HUMAN_JITTER_CLAMP_US), float(HUMAN_JITTER_CLAMP_US))
+		var offset: float = clampf(
+			rng.randfn(0.0, HUMAN_JITTER_SIGMA_US),
+			-float(HUMAN_JITTER_CLAMP_US),
+			float(HUMAN_JITTER_CLAMP_US)
+		)
 		perf_on[note.id] = note.start_us + int(round(offset))
 		perf_off[note.id] = int(perf_on[note.id]) + note.duration_us
 	return {"on": perf_on, "off": perf_off}
 
+
 # ---------------------------------------------------------------------------
 # Mode 1: MIDI bytes only
 # ---------------------------------------------------------------------------
+
 
 func _run_midi_only(timeline: MusicalTimeline, perf: Dictionary) -> Dictionary:
 	var engine := MidiInputEngine.new()
@@ -176,7 +225,14 @@ func _run_midi_only(timeline: MusicalTimeline, perf: Dictionary) -> Dictionary:
 			next_event += 1
 			engine.ingest_raw_bytes(ev["bytes"] as PackedByteArray, int(ev["time_us"]))
 		gameplay.advance_to(t)
-	return _evaluate("MIDI bytes only (ideal +3 ms latency, human jitter)", timeline, gameplay, fused_events, false)
+	return _evaluate(
+		"MIDI bytes only (ideal +3 ms latency, human jitter)",
+		timeline,
+		gameplay,
+		fused_events,
+		false
+	)
+
 
 func _build_midi_events(timeline: MusicalTimeline, perf: Dictionary) -> Array[Dictionary]:
 	var perf_on: Dictionary = perf["on"]
@@ -187,18 +243,26 @@ func _build_midi_events(timeline: MusicalTimeline, perf: Dictionary) -> Array[Di
 		var off_t: int = int(perf_off[note.id]) + MIDI_LATENCY_US
 		events.append({"time_us": on_t, "bytes": PackedByteArray([0x90, note.midi_note, 90])})
 		events.append({"time_us": off_t, "bytes": PackedByteArray([0x80, note.midi_note, 0])})
-	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a["time_us"]) == int(b["time_us"]):
-			return int((a["bytes"] as PackedByteArray)[0]) < int((b["bytes"] as PackedByteArray)[0])
-		return int(a["time_us"]) < int(b["time_us"])
+	events.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["time_us"]) == int(b["time_us"]):
+				return (
+					int((a["bytes"] as PackedByteArray)[0])
+					< int((b["bytes"] as PackedByteArray)[0])
+				)
+			return int(a["time_us"]) < int(b["time_us"])
 	)
 	return events
+
 
 # ---------------------------------------------------------------------------
 # Mode 2/3: Synthetic hand-contact trajectories
 # ---------------------------------------------------------------------------
 
-func _run_hand_only(timeline: MusicalTimeline, perf: Dictionary, tracking: Dictionary, title: String) -> Dictionary:
+
+func _run_hand_only(
+	timeline: MusicalTimeline, perf: Dictionary, tracking: Dictionary, title: String
+) -> Dictionary:
 	var contact := PianoContactRecognitionEngine.new()
 	contact.configure(_profile, _layout)
 	var fusion := SensorFusionEngine.new()
@@ -214,7 +278,11 @@ func _run_hand_only(timeline: MusicalTimeline, perf: Dictionary, tracking: Dicti
 		var t: int = fi * FRAME_US
 		var frame: HandFrame
 		if noisy:
-			var in_blackout: bool = blackout_frames > 0 and fi >= BLACKOUT_START_FRAME and fi < BLACKOUT_START_FRAME + blackout_frames
+			var in_blackout: bool = (
+				blackout_frames > 0
+				and fi >= BLACKOUT_START_FRAME
+				and fi < BLACKOUT_START_FRAME + blackout_frames
+			)
 			var dropped: bool = in_blackout or noise_rng.randf() < float(tracking["drop_rate"])
 			if dropped:
 				frame = HandFrame.new()
@@ -231,6 +299,7 @@ func _run_hand_only(timeline: MusicalTimeline, perf: Dictionary, tracking: Dicti
 		gameplay.advance_to(t)
 	return _evaluate(title, timeline, gameplay, fused_events, true)
 
+
 func _clearance_at(note: ScoreNote, perf: Dictionary, t: int) -> float:
 	var on_t: int = int((perf["on"] as Dictionary)[note.id])
 	var off_t: int = int((perf["off"] as Dictionary)[note.id])
@@ -245,7 +314,14 @@ func _clearance_at(note: ScoreNote, perf: Dictionary, t: int) -> float:
 		return lerpf(CONTACT_M, RELEASE_M, float(t - off_t) / float(LIFT_US))
 	return -1.0
 
-func _build_hand_frame(timeline: MusicalTimeline, perf: Dictionary, t: int, noise_rng: RandomNumberGenerator, tracking: Dictionary = TRACKING_CLEAN) -> HandFrame:
+
+func _build_hand_frame(
+	timeline: MusicalTimeline,
+	perf: Dictionary,
+	t: int,
+	noise_rng: RandomNumberGenerator,
+	tracking: Dictionary = TRACKING_CLEAN
+) -> HandFrame:
 	var frame := HandFrame.new()
 	frame.timestamp_us = t
 	var hands: Dictionary = {}
@@ -268,9 +344,11 @@ func _build_hand_frame(timeline: MusicalTimeline, perf: Dictionary, t: int, nois
 		frame.set_hand(hands[hand_key])
 	return frame
 
+
 # ---------------------------------------------------------------------------
 # Mode 4: MIDI + clean hand contact through one fusion instance
 # ---------------------------------------------------------------------------
+
 
 func _run_combined(timeline: MusicalTimeline, perf: Dictionary) -> Dictionary:
 	var contact := PianoContactRecognitionEngine.new()
@@ -300,22 +378,43 @@ func _run_combined(timeline: MusicalTimeline, perf: Dictionary) -> Dictionary:
 			fused_events.append(out_ev)
 			gameplay.process_detection(out_ev)
 		gameplay.advance_to(t)
-	return _evaluate("MIDI + hand contact (one fusion: confirmation + finger attach)", timeline, gameplay, fused_events, true)
+	return _evaluate(
+		"MIDI + hand contact (one fusion: confirmation + finger attach)",
+		timeline,
+		gameplay,
+		fused_events,
+		true
+	)
+
 
 func _frame_count() -> int:
 	return int(ceil(float(SIM_END_US) / float(FRAME_US))) + 1
 
-func _route_detection(det: NoteDetection, fusion: SensorFusionEngine, gameplay: GameplayEngine, fused_events: Array[NoteDetection]) -> void:
+
+func _route_detection(
+	det: NoteDetection,
+	fusion: SensorFusionEngine,
+	gameplay: GameplayEngine,
+	fused_events: Array[NoteDetection]
+) -> void:
 	var fused: Array[NoteDetection] = fusion.ingest(det)
 	for ev in fused:
 		fused_events.append(ev)
 		gameplay.process_detection(ev)
 
+
 # ---------------------------------------------------------------------------
 # Metrics
 # ---------------------------------------------------------------------------
 
-func _evaluate(title: String, timeline: MusicalTimeline, gameplay: GameplayEngine, fused_events: Array[NoteDetection], has_finger_data: bool) -> Dictionary:
+
+func _evaluate(
+	title: String,
+	timeline: MusicalTimeline,
+	gameplay: GameplayEngine,
+	fused_events: Array[NoteDetection],
+	has_finger_data: bool
+) -> Dictionary:
 	# Canonical predicted onsets: merge confirmation upgrades into the first event of a chain.
 	var canonical: Array[Dictionary] = []
 	var by_event_id: Dictionary = {}
@@ -356,9 +455,36 @@ func _evaluate(title: String, timeline: MusicalTimeline, gameplay: GameplayEngin
 	var true_positive: int = matched_note_ids.size()
 	var false_positive: int = canonical.size() - true_positive
 	var false_negative: int = timeline.note_count() - true_positive
+	if OS.get_cmdline_user_args().has("--verbose") and (false_positive > 0 or false_negative > 0):
+		var extras_text: Array[String] = []
+		for i in range(canonical.size()):
+			if not used[i]:
+				extras_text.append(
+					(
+						"midi %d @ %.3f s"
+						% [
+							int(canonical[i]["midi_note"]),
+							float(int(canonical[i]["timestamp_us"])) / 1000000.0
+						]
+					)
+				)
+		var missed_text: Array[String] = []
+		for note in timeline.notes:
+			if not matched_note_ids.has(note.id):
+				missed_text.append(
+					"midi %d @ %.3f s" % [note.midi_note, float(note.start_us) / 1000000.0]
+				)
+		print(
+			(
+				"[verbose] %s -> extras: [%s] missed: [%s]"
+				% [title, ", ".join(extras_text), ", ".join(missed_text)]
+			)
+		)
 	var precision: float = float(true_positive) / float(maxi(1, true_positive + false_positive))
 	var recall: float = float(true_positive) / float(maxi(1, timeline.note_count()))
-	var f1: float = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0.0 else 0.0
+	var f1: float = (
+		(2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0.0 else 0.0
+	)
 
 	# Gameplay records: timing errors, finger accuracy.
 	var stats: Dictionary = gameplay.get_stats()
@@ -424,7 +550,10 @@ func _evaluate(title: String, timeline: MusicalTimeline, gameplay: GameplayEngin
 			if used[i]:
 				continue
 			var ts: int = int(canonical[i]["timestamp_us"])
-			if ts >= group_start - CHORD_EXTRA_WINDOW_US and ts <= group_start + CHORD_EXTRA_WINDOW_US:
+			if (
+				ts >= group_start - CHORD_EXTRA_WINDOW_US
+				and ts <= group_start + CHORD_EXTRA_WINDOW_US
+			):
 				if not group_midis.has(int(canonical[i]["midi_note"])):
 					stray = true
 			# Also count an unmatched canonical inside the chord's sounding window with a pitch in the group as a miss/stray.
@@ -433,7 +562,9 @@ func _evaluate(title: String, timeline: MusicalTimeline, gameplay: GameplayEngin
 
 	var finger_accuracy_text: String = "n/a"
 	if has_finger_data and hits > 0:
-		finger_accuracy_text = "%.1f%% (%dC/%dW/%dU)" % [100.0 * float(correct) / float(hits), correct, wrong, unknown]
+		finger_accuracy_text = (
+			"%.1f%% (%dC/%dW/%dU)" % [100.0 * float(correct) / float(hits), correct, wrong, unknown]
+		)
 
 	return {
 		"title": title,
@@ -459,38 +590,95 @@ func _evaluate(title: String, timeline: MusicalTimeline, gameplay: GameplayEngin
 		"fallback_chord": chord_total - chord_exact,
 	}
 
+
 func _format_report(timeline: MusicalTimeline, results: Array[Dictionary]) -> String:
 	var lines: Array[String] = []
 	lines.append("OpenPianoVR simulation parity benchmark (NOT hardware measurement)")
-	lines.append("Score: %s - %d notes, %.2f s; simulation %d Hz frames, jitter sigma %.0f ms (clamped +/-%.0f ms), MIDI transport +%.0f ms" % [
-		timeline.title, timeline.note_count(), float(timeline.duration_us()) / 1000000.0, int(round(1000000.0 / float(FRAME_US))),
-		HUMAN_JITTER_SIGMA_US / 1000.0, float(HUMAN_JITTER_CLAMP_US) / 1000.0, float(MIDI_LATENCY_US) / 1000.0,
-	])
+	(
+		lines
+		. append(
+			(
+				"Score: %s - %d notes, %.2f s; simulation %d Hz frames, jitter sigma %.0f ms (clamped +/-%.0f ms), MIDI transport +%.0f ms"
+				% [
+					timeline.title,
+					timeline.note_count(),
+					float(timeline.duration_us()) / 1000000.0,
+					int(round(1000000.0 / float(FRAME_US))),
+					HUMAN_JITTER_SIGMA_US / 1000.0,
+					float(HUMAN_JITTER_CLAMP_US) / 1000.0,
+					float(MIDI_LATENCY_US) / 1000.0,
+				]
+			)
+		)
+	)
 	lines.append("")
-	lines.append("| Mode | Notes | Hits | Miss | Extras | F1@50ms (P/R) | Timing bias | MAE | P95 | Finger top-1 (C/W/U) | Chord exact |")
+	(
+		lines
+		. append(
+			"| Mode | Notes | Hits | Miss | Extras | F1@50ms (P/R) | Timing bias | MAE | P95 | Finger top-1 (C/W/U) | Chord exact |"
+		)
+	)
 	lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
 	for r in results:
-		lines.append("| %s | %d | %d | %d | %d | %.3f (%.3f/%.3f) | %+.1f ms | %.1f ms | %.1f ms | %s | %d/%d |" % [
-			r["title"], r["notes"], r["hits"], r["misses"], r["extras"], r["f1"], r["precision"], r["recall"],
-			r["bias_ms"], r["mae_ms"], r["p95_ms"], r["finger_text"], r["chord_exact"], r["chord_total"],
-		])
+		(
+			lines
+			. append(
+				(
+					"| %s | %d | %d | %d | %d | %.3f (%.3f/%.3f) | %+.1f ms | %.1f ms | %.1f ms | %s | %d/%d |"
+					% [
+						r["title"],
+						r["notes"],
+						r["hits"],
+						r["misses"],
+						r["extras"],
+						r["f1"],
+						r["precision"],
+						r["recall"],
+						r["bias_ms"],
+						r["mae_ms"],
+						r["p95_ms"],
+						r["finger_text"],
+						r["chord_exact"],
+						r["chord_total"],
+					]
+				)
+			)
+		)
 	lines.append("")
-	lines.append("False activations per 100 notes: " + ", ".join(results.map(func(r: Dictionary) -> String: return "%.2f" % (100.0 * float(r["extras"]) / float(maxi(1, int(r["notes"])))))))
-	lines.append("Reminder: synthetic 60 Hz trajectories and ideal transport are assumptions, not measured device performance.")
+	var false_rates: Array[String] = []
+	for r in results:
+		false_rates.append("%.2f" % (100.0 * float(r["extras"]) / float(maxi(1, int(r["notes"])))))
+	lines.append("False activations per 100 notes: " + ", ".join(false_rates))
+	var reminder: String = (
+		"Reminder: synthetic 60 Hz trajectories and ideal transport are assumptions, "
+		+ "not measured device performance."
+	)
+	lines.append(reminder)
 	return "\n".join(lines)
+
 
 func _check_thresholds(results: Array[Dictionary]) -> int:
 	var failures: int = 0
 	var midi: Dictionary = results[0]
 	if float(midi["f1"]) < 0.999 or int(midi["misses"]) != 0 or int(midi["extras"]) != 0:
-		print("CHECK FAIL: MIDI-only must be lossless (F1 %.3f, misses %d, extras %d)" % [midi["f1"], midi["misses"], midi["extras"]])
+		print(
+			(
+				"CHECK FAIL: MIDI-only must be lossless (F1 %.3f, misses %d, extras %d)"
+				% [midi["f1"], midi["misses"], midi["extras"]]
+			)
+		)
 		failures += 1
 	if absf(float(midi["bias_ms"]) - 3.0) > 1.0:
 		print("CHECK FAIL: MIDI-only timing bias should be ~+3 ms, got %+.2f ms" % midi["bias_ms"])
 		failures += 1
 	var clean: Dictionary = results[1]
 	if float(clean["f1"]) < 0.95 or float(clean["recall"]) < 0.95:
-		print("CHECK FAIL: clean hand contact F1/recall below 0.95 (%.3f / %.3f)" % [clean["f1"], clean["recall"]])
+		print(
+			(
+				"CHECK FAIL: clean hand contact F1/recall below 0.95 (%.3f / %.3f)"
+				% [clean["f1"], clean["recall"]]
+			)
+		)
 		failures += 1
 	if int(clean["finger_correct"]) < int(clean["hits"]) or int(clean["hits"]) == 0:
 		print("CHECK FAIL: clean hand contact finger top-1 must be 100%% of hits")
@@ -500,14 +688,24 @@ func _check_thresholds(results: Array[Dictionary]) -> int:
 		failures += 1
 	var noisy: Dictionary = results[2]
 	if float(noisy["f1"]) < 0.85 or float(noisy["recall"]) < 0.85:
-		print("CHECK FAIL: noisy hand contact F1/recall below 0.85 (%.3f / %.3f)" % [noisy["f1"], noisy["recall"]])
+		print(
+			(
+				"CHECK FAIL: noisy hand contact F1/recall below 0.85 (%.3f / %.3f)"
+				% [noisy["f1"], noisy["recall"]]
+			)
+		)
 		failures += 1
 	if int(noisy["hits"]) == 0 or float(noisy["finger_correct"]) / float(noisy["hits"]) < 0.9:
 		print("CHECK FAIL: noisy hand contact finger accuracy below 90%%")
 		failures += 1
 	var stress: Dictionary = results[3]
 	if float(stress["recall"]) < 0.95 or float(stress["f1"]) < 0.85:
-		print("CHECK FAIL: stress hand contact recall/F1 below 0.95/0.85 (%.3f / %.3f)" % [stress["recall"], stress["f1"]])
+		print(
+			(
+				"CHECK FAIL: stress hand contact recall/F1 below 0.95/0.85 (%.3f / %.3f)"
+				% [stress["recall"], stress["f1"]]
+			)
+		)
 		failures += 1
 	if int(stress["hits"]) == 0 or float(stress["finger_correct"]) / float(stress["hits"]) < 0.9:
 		print("CHECK FAIL: stress hand contact finger accuracy below 90%%")
@@ -517,12 +715,25 @@ func _check_thresholds(results: Array[Dictionary]) -> int:
 		print("CHECK FAIL: combined mode F1 below 0.95 (%.3f)" % combined["f1"])
 		failures += 1
 	if int(combined["misses"]) != 0 or int(combined["hits"]) != int(combined["notes"]):
-		print("CHECK FAIL: combined mode should hit every note (hits %d, misses %d)" % [combined["hits"], combined["misses"]])
+		print(
+			(
+				"CHECK FAIL: combined mode should hit every note (hits %d, misses %d)"
+				% [combined["hits"], combined["misses"]]
+			)
+		)
 		failures += 1
-	if int(combined["hits"]) == 0 or float(combined["finger_correct"]) / float(combined["hits"]) < 0.95:
+	if (
+		int(combined["hits"]) == 0
+		or float(combined["finger_correct"]) / float(combined["hits"]) < 0.95
+	):
 		print("CHECK FAIL: combined mode finger top-1 below 95%%")
 		failures += 1
 	if absf(float(combined["bias_ms"]) - 3.0) > 2.0:
-		print("CHECK FAIL: combined mode timing should follow MIDI (~+3 ms), got %+.2f ms" % combined["bias_ms"])
+		print(
+			(
+				"CHECK FAIL: combined mode timing should follow MIDI (~+3 ms), got %+.2f ms"
+				% combined["bias_ms"]
+			)
+		)
 		failures += 1
 	return failures

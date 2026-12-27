@@ -82,6 +82,7 @@ Default provisional thresholds (to be tuned against MIDI ground truth per device
 | `press_enter_distance_m` | 10 mm | fingertip clearance enters contact zone |
 | `deep_press_distance_m` | 4 mm | deep contact triggers immediately |
 | `press_exit_distance_m` | 22 mm | release hysteresis threshold |
+| `key_lock_tolerance_m` | 4 mm | sticky key lock: while pressed, stay locked to the key until the fingertip is farther than this horizontally outside its footprint |
 | `min_press_speed_mps` | 0.04 m/s | downward speed that counts as a strike |
 | `min_dwell_us` | 25 ms | slow-press acceptance time inside contact zone |
 | `occlusion_grace_us` | 80 ms | hold time after tracking loss before uncertain release |
@@ -101,6 +102,14 @@ Default provisional thresholds (to be tuned against MIDI ground truth per device
   band → resume silently; reappears released/elsewhere → `NOTE_OFF` `ESTIMATED`
   `released_after_occlusion`; grace expires → `NOTE_OFF` `UNCERTAIN` confidence 0.15
   `tracking_lost`.
+- Re-association guard (ADR-0014): after a `tracking_lost` release, a fingertip that
+  reappears still resting on the same key (clearance below the exit threshold) must not
+  emit a fresh press; the guard clears when the fingertip lifts to/above the exit
+  threshold, moves to another key, or valid tracking is seen outside the keyboard.
+- Sticky key lock (ADR-0014): while pressed, the candidate key does not switch as long as
+  the fingertip is within `key_lock_tolerance_m` horizontally outside the pressed key's
+  footprint and its clearance to that key is below the exit threshold (prevents
+  jitter-induced slide/re-press at narrow black-key edges).
 - Outputs are always `ESTIMATED` (or `UNCERTAIN` release); never `CONFIRMED`.
 - Entry-point spatial check must later use the same semantics for virtual keys.
 
