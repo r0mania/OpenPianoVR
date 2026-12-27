@@ -53,6 +53,9 @@ jobs:
       - name: Scene smoke + end-to-end self-test
         run: ./scripts/smoke.sh
 
+      - name: Simulation parity benchmark (MIDI vs hand contact, regression check)
+        run: ./scripts/benchmark.sh
+
       # Android ARM64 export is added once the Android SDK/JDK/Gradle toolchain and
       # vendor export presets are integrated (Phase 1). Vendor addon binaries are not
       # committed to this repository (see docs/LICENSE_AUDIT.md).

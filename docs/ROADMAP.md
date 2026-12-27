@@ -78,8 +78,19 @@ results are recorded in `hardware-test-log.md`. No Phase 2 work closes without t
 
 ## Phase 2 — No-MIDI Recognition (CORE PRIORITY, not optional)
 
-- [ ] Establish MIDI ground-truth benchmark harness (calibration split / held-out pieces,
-      metrics defined in `TECHNICAL_REQUIREMENTS.md` §5 and `PIANO_RECOGNITION_RESEARCH.md`).
+- [x] **Simulation parity benchmark harness (software only, 2026-12-27):** deterministic
+      46-note score through real MIDI → fusion → gameplay, synthetic hand-contact
+      (clean/noisy/stress) and combined MIDI+hand; metrics F1@50 ms, timing, finger top-1,
+      chords, extras/100 notes; `scripts/benchmark.sh --check` in CI
+      (`docs/testing/SIMULATED_PARITY_BENCHMARK.md`). Found that a tracking outage beyond
+      the 80 ms grace during held notes causes extra estimated re-presses in hand-only mode
+      (5 extras / 10.87 per 100 notes in the stress profile) while MIDI+hand produces none;
+      candidate fixes tracked for the next increment.
+- [ ] Add capture/replay of real recordings (OpenXR hand frames + MIDI ground truth) into
+      the same metric harness; establish the hardware MIDI ground-truth benchmark
+      (calibration split / held-out pieces, metrics defined in `TECHNICAL_REQUIREMENTS.md`
+      §5 and `PIANO_RECOGNITION_RESEARCH.md`). Real recordings and T6 execution remain
+      blocked on hardware.
 - [ ] Baseline hand-contact accuracy/latency on Quest 3 and PICO 4 Ultra; tune thresholds
       per device; verify occlusion/fast passage/chord/ring-finger cases.
 - [ ] Visual key detection prototype (camera plugin; Quest 3 first, PICO 4 Ultra second) —

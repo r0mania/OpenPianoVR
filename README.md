@@ -29,6 +29,7 @@ for precision, but is never required.
 | Sensor fusion: MIDI authority, estimate→confirm correlation, finger attachment, two-source non-MIDI confirmation, dedupe | Implemented, unit-tested | `src/core/recognition/sensor_fusion_engine.gd` |
 | Gameplay judge: timing windows, Free/Guidance fingering, combo, accuracy, provisional→confirmed upgrades | Implemented, unit-tested | `src/core/gameplay/` |
 | Practice core: hand filter, section slicing, loop A/B with per-pass resets/stats, speed 0.25–2.0x preserving position, pause/resume, stateless metronome grid, finish rules | Implemented, unit-tested; wired into the prototype | `src/core/practice/`, `src/core/gameplay/musical_timeline.gd` |
+| Simulation parity benchmark: 46-note score through MIDI, synthetic hand contact (clean/noisy/stress) and combined fusion; metrics F1@50 ms, timing, finger top-1, chords, extras | Implemented, deterministic regression check (**simulation only, not hardware validation**) | `tools/parity_benchmark.gd`, `docs/testing/SIMULATED_PARITY_BENCHMARK.md` |
 | Placeholder piano synth (polyphonic wavetable, sustain pedal, audio pump, metronome clicks) | Implemented, unit-tested (DSP only) | `src/core/audio/piano_synth.gd` |
 | Spatial prototype: world-locked `PianoWorldAnchor` → `PianoRoot` → keys, falling notes, hit zone; desktop preview + OpenXR entry | Implemented, scene smoke + scripted end-to-end self-test | `src/spatial/`, `src/app/`, `scenes/main.tscn` |
 | Platform capability descriptors (Generic OpenXR, Meta Quest 3, PICO 4, PICO 4 Ultra) | Implemented as descriptors only | `src/platform/` |
@@ -48,12 +49,15 @@ godot --path . --xr-mode off
 # Run the unit tests (108 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
-# Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted)
+# Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted -> practice controls)
 GODOT_BIN=/path/to/godot ./scripts/smoke.sh
+
+# Simulation MIDI-vs-hand-contact parity benchmark (headless, deterministic; NOT hardware validation)
+GODOT_BIN=/path/to/godot ./scripts/benchmark.sh
 ```
 
-The project also has a `Makefile`: `make test`, `make smoke`, `make verify`, `make lint`
-(needs optional `gdtoolkit==4.8.0`), `make docs-check`.
+The project also has a `Makefile`: `make test`, `make smoke`, `make benchmark`,
+`make verify`, `make lint` (needs optional `gdtoolkit==4.8.0`), `make docs-check`.
 
 ### Prototype controls (desktop)
 
@@ -113,8 +117,8 @@ src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
 tests/             Dependency-free GDScript test runner + 11 suites (108 tests)
-scripts/           test.sh, smoke.sh
-tools/             check_docs.py (documentation/compliance completeness check)
+scripts/           test.sh, smoke.sh, benchmark.sh
+tools/             check_docs.py (docs/compliance check), parity_benchmark.gd (simulation benchmark)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)
 docs/              Research, architecture, ADRs, interfaces, testing, agent reports
 ```
@@ -144,7 +148,7 @@ docs/              Research, architecture, ADRs, interfaces, testing, agent repo
 
 **Testing & reports**
 
-- [docs/testing/TEST_STRATEGY.md](docs/testing/TEST_STRATEGY.md), [HARDWARE_TEST_PLAN.md](docs/testing/HARDWARE_TEST_PLAN.md), [hardware-test-log.md](docs/testing/hardware-test-log.md)
+- [docs/testing/TEST_STRATEGY.md](docs/testing/TEST_STRATEGY.md), [HARDWARE_TEST_PLAN.md](docs/testing/HARDWARE_TEST_PLAN.md), [hardware-test-log.md](docs/testing/hardware-test-log.md), [SIMULATED_PARITY_BENCHMARK.md](docs/testing/SIMULATED_PARITY_BENCHMARK.md)
 - [docs/agent-reports/PHASE_0_REPORT.md](docs/agent-reports/PHASE_0_REPORT.md)
 
 ## Open-source and licensing

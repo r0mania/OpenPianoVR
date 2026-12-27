@@ -13,10 +13,11 @@
 |---|---|---|---|---|
 | L0 Static | Godot import/parse, `gdformat --check`, `gdlint`, docs/licence completeness | `make lint docs-check` + `godot --import` | Local + CI | Passing locally (`gdtoolkit 4.8.0`) |
 | L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **108/108 passing** |
-| L2 App simulation | Scene boots 30 frames headless; scripted end-to-end flow (`-- --selftest`) | `./scripts/smoke.sh` / `make smoke` | Headless Linux | **Passing** |
+| L2 App simulation | Scene boots 30 frames headless; scripted end-to-end flow (`-- --selftest`) incl. practice controls | `./scripts/smoke.sh` / `make smoke` | Headless Linux | **Passing** |
+| L2b Simulation benchmark | 46-note score through MIDI, synthetic hand contact (clean/noisy/stress) and combined fusion; metrics + threshold check | `./scripts/benchmark.sh` / `make benchmark` | Headless Linux | **Passing** (simulation only; see `SIMULATED_PARITY_BENCHMARK.md`) |
 | L3 Hardware | Real headset/keyboard/audio tests per `HARDWARE_TEST_PLAN.md` | Manual procedures | Quest 3 / PICO 4 / PICO 4 Ultra + MIDI keyboards | **Not executed** |
 
-CI (`.forgejo/workflows/ci.yml`) runs L0–L2 on every push/PR using the official Godot
+CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the official Godot
 4.8-stable binary; no paid service required.
 
 ## 2. How the test runner works
@@ -91,6 +92,18 @@ song clock starting at 3.7 s and executes 20 scheduled steps:
 This caught a real bug during development (control keys R/P/G colliding with the two-row
 piano key mapping → F4 restarted the song); controls moved to F1/F2/F5 and the case is now
 covered by the self-test.
+
+## 5.1 Simulation parity benchmark (L2b)
+
+`tools/parity_benchmark.gd` (run via `scripts/benchmark.sh --check`) drives the real MIDI,
+contact, fusion and gameplay engines with a deterministic 46-note score (scale, fast
+passage, chords + bass, repeated notes, black-key passage) in five modes: MIDI-only, clean
+hand contact, noisy hand contact (jitter/drops/67 ms blackout within grace), stress hand
+contact (jitter/drops/117 ms blackout beyond grace) and MIDI + hand through one fusion.
+It computes onset F1@±50 ms, precision/recall, timing bias/MAE/P95, finger top-1, chord
+exactness and extras/100 notes, and fails on regression thresholds. Full methodology,
+results and limitations are in `SIMULATED_PARITY_BENCHMARK.md`. **It is not hardware
+validation and does not satisfy the Phase 2 parity gates.**
 
 ## 6. What is NOT tested automatically
 

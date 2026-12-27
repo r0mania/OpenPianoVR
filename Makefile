@@ -2,10 +2,10 @@
 # Override the engine binary with: make test GODOT_BIN=/path/to/godot
 GODOT_BIN ?= godot
 
-.PHONY: help import test smoke verify format lint docs-check clean
+.PHONY: help import test smoke benchmark verify format lint docs-check clean
 
 help:
-	@echo "Targets: import, test, smoke, verify, format, lint, docs-check, clean"
+	@echo "Targets: import, test, smoke, benchmark, verify, format, lint, docs-check, clean"
 	@echo "Set GODOT_BIN to the Godot 4.8+ binary if it is not on PATH."
 
 import:
@@ -17,7 +17,10 @@ test:
 smoke:
 	GODOT_BIN=$(GODOT_BIN) ./scripts/smoke.sh
 
-verify: test smoke docs-check
+benchmark:
+	GODOT_BIN=$(GODOT_BIN) ./scripts/benchmark.sh
+
+verify: test smoke benchmark docs-check
 
 # Optional developer tools (not required to build or run the app):
 #   pip install gdtoolkit==4.8.0
