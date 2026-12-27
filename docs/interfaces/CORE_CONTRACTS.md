@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline (Phase 0/1); code-verified by 99 tests |
+| Status | Baseline (Phase 0/1); code-verified by 108 tests |
 | Date | 2026-12-26 |
 | Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
 | Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
@@ -241,9 +241,13 @@ UNCERTAIN. Non-MIDI inputs are never allowed to self-declare CONFIRMED.
 
 `MusicalTimeline` (`gameplay/musical_timeline.gd`): `notes: Array[ScoreNote]`, `add_note`,
 `finalize()` (sorts by start, midi, id; assigns unique positive ids), `get_note(id)`,
-`duration_us()`, `get_midi_range()`, `from_note_list(entries, title)`, `to_dict/from_dict`,
-`validate()`. `ScoreNote`: `id`, `midi_note`, `start_us`, `duration_us`, `hand_id`,
-`finger_id`, `velocity` (0 unspecified), `end_us()`, `has_required_fingering()`.
+`duration_us()`, `get_midi_range()`, `first_start_us()`,
+`filter_by_hand(practice_hand) -> MusicalTimeline` (0 both / LEFT / RIGHT; copies notes,
+preserves absolute times, renumbers ids from 1), `slice(start_us, end_us) -> MusicalTimeline`
+(notes with start in [start, end), copies + renumbers), `from_note_list(entries, title)`,
+`to_dict/from_dict`, `validate()`. `ScoreNote`: `id`, `midi_note`, `start_us`,
+`duration_us`, `hand_id`, `finger_id`, `velocity` (0 unspecified), `end_us()`,
+`has_required_fingering()`.
 
 `GameplayEngine` (`gameplay/gameplay_engine.gd`):
 - Config: `perfect_window_us=45000`, `great_window_us=90000`, `good_window_us=140000`
@@ -267,6 +271,51 @@ UNCERTAIN. Non-MIDI inputs are never allowed to self-declare CONFIRMED.
   required_finger_id, timing_weight, finger_weight, weight, velocity; helpers `is_miss`,
   `is_hit`, `describe`, `to_dict`.
 - Rules (authoritative): `TECHNICAL_REQUIREMENTS.md` §3.5 / ADR-0010.
+
+### 8.1 Practice contracts (`practice/metronome.gd`, `practice/practice_session.gd`)
+
+**`Metronome`** (per ADR-0013): fields `bpm` (20–320, clamped; NaN/inf ignored),
+`beats_per_bar` (1–32 effective), `grid_origin_us`, `enabled`; `set_bpm(value)`,
+`beat_interval_us() -> float` (60e6 / bpm), `beats_between(from_exclusive_us,
+to_inclusive_us) -> Array[Dictionary]` (returns `{index, bar_index, beat_in_bar, time_us,
+accent}`; beat i at `origin + round(i × interval)`; accent when `i % beats_per_bar == 0`;
+empty when disabled, when `to <= from`, or for negative indices).
+
+**`PracticeSession`**:
+- Signals: `loop_restarted(pass_index, previous_stats)`, `beat(beat_index, accent,
+  song_time_us)`, `finished()`.
+- Fields: `source_timeline`, `section_timeline`, `gameplay: GameplayEngine`,
+  `metronome: Metronome`, `pass_stats: Array[Dictionary]`, `fingering_mode`,
+  `practice_hand` (0/LEFT/RIGHT), `loop_enabled`, `loop_start_us`, `loop_end_us`, `speed`,
+  `finish_tail_us` (default 2_500_000).
+- `configure(source, options = {}) -> PackedStringArray`: validates `fingering_mode`,
+  `practice_hand`, `speed` (0.25..2.0), loop bounds (if enabled: start ≥ 0, end > start),
+  `bpm`, `beats_per_bar`, `finish_tail_us`; returns errors and leaves the session
+  unconfigured on failure. On success builds section = filter_by_hand → slice (if looping),
+  configures metronome (grid origin = loop_start if looping else 0), resets clock and calls
+  `gameplay.setup(section, fingering_mode)`.
+- `start(raw_now_us, start_song_us = -1) -> bool`: starts at 0, or at loop_start when
+  looping, or at an explicit start_song_us (selftest lead-in). Resets passes, pass stats and
+  gameplay; returns false only when the session is unconfigured.
+  `restart(raw_now_us)` = `start(raw_now_us)`.
+- `tick(raw_now_us) -> Dictionary`: keys `song_time_us`, `wrapped`, `wraps`, `beats`,
+  `finished`, `playing`, `paused`, `pass_index`. Song time = `anchor_song + floor((raw −
+  anchor_raw) × speed)`. When looping and song ≥ loop_end: wraps into [loop_start, loop_end),
+  appends previous stats, increments pass index/wraps, calls `gameplay.reset()`, emits
+  beats (ending-pass beats up to loop_end − 1 µs, then restarted beat 0 onward) and
+  `loop_restarted`. Without loop: finishes once when song > section_end + finish_tail and
+  gameplay has no pending notes; then stays frozen. Paused ticks return the frozen song
+  time with no beats.
+- `pause(raw_now_us)`, `resume(raw_now_us)`, `set_speed(new_speed, raw_now_us) -> float`
+  (clamps, preserves position by re-anchoring), `set_fingering_mode(mode)` (updates stored
+  mode + gameplay, recomputes), `set_metronome_enabled(enabled)`,
+  `get_current_song_time(raw_now_us) -> int` (side-effect free, loop-wrapped),
+  `process_detection(det) -> Array[JudgementRecord]` (delegates to gameplay),
+  `section_end_us()`, `loop_length_us()`, `is_configured/playing/paused/finished()`,
+  `get_pass_index()`, `get_pass_stats()` (deep copy).
+- Loop bounds are `[loop_start_us, loop_end_us)`; notes at loop_end belong to the next
+  section/pass boundary and are excluded. Hand/loop changes call for reconfigure; speed and
+  metronome toggles apply live.
 
 ## 9. MIDI contracts
 

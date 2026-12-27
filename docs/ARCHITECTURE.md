@@ -5,7 +5,7 @@
 | Status | Approved baseline (Phase 0/1), implementation status annotated |
 | Date | 2026-12-26 |
 | Authority | Principal Architect; changes require ADR (`docs/adr/`) |
-| Code baseline | 99 headless tests + scene smoke + scripted end-to-end self-test passing |
+| Code baseline | 108 headless tests + scene smoke + scripted end-to-end self-test passing |
 
 ## 1. Architectural goals
 
@@ -81,18 +81,24 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | MIDI | `midi/midi_parser.gd`, `midi_input_engine.gd`, `midi_backend.gd`, `midi_message.gd`, `midi_raw_packet.gd`, `midi_device_descriptor.gd` | Raw byte parsing, device lifecycle, note/sustain/CC state | Implemented (backend abstract; Android backend pending) |
 | Hand contact | `contact/piano_contact_recognition_engine.gd` | Source A fingertip→key estimation with occlusion/uncertainty | Implemented |
 | Fusion | `recognition/sensor_fusion_engine.gd` | Combine sources, correlate MIDI/finger, confirm multi-source, dedupe | Implemented |
-| Gameplay | `gameplay/score_note.gd`, `musical_timeline.gd`, `judgement_record.gd`, `gameplay_engine.gd` | Timeline, judging, fingering modes, scoring stats | Implemented (core); loop/speed/metronome UI pending |
+| Gameplay | `gameplay/score_note.gd`, `musical_timeline.gd`, `judgement_record.gd`, `gameplay_engine.gd` | Timeline (hand filter/slice), judging, fingering modes, scoring stats | Implemented (core) |
+| Practice | `practice/practice_session.gd`, `practice/metronome.gd` | Section selection, speed/pause clock, loop A/B resets + pass stats, hand-specific practice, metronome grid | Implemented (core + prototype controls); UI/analytics pending |
 | Audio | `audio/piano_synth.gd` | Placeholder polyphonic wavetable synth | Implemented (placeholder); production engine pending |
 | Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd` | Capability descriptors mirroring the matrix | Implemented as descriptors only |
 | Spatial | `spatial/piano_world_anchor.gd`, `piano_keyboard_view.gd`, `falling_notes_view.gd` | World anchor, procedural keyboard, note cascade | Implemented (prototype) |
 | App | `app/main.gd`, `app/demo_score.gd` | Scene bootstrap, XR entry, desktop QWERTY simulation, HUD, audio pump, selftest | Implemented (prototype) |
-| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 10 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 99 tests passing |
+| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 11 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 108 tests passing |
 
 Not yet implemented (interfaces/designs exist or are referenced): native OpenXR hand
 provider, Android MIDI plugin/backend, calibration wizard UI, camera/visual pipeline,
-audio input/transcription, 3D hand visuals, practice UI, Score Studio (MusicXML/MIDI/
-`.opvr`, Audiveris workflow), virtual piano scene, passthrough environments, production
-audio engine.
+audio input/transcription, 3D hand visuals, practice UI/results analytics, Score Studio
+(MusicXML/MIDI/`.opvr`, Audiveris workflow), virtual piano scene, passthrough
+environments, production audio engine.
+
+Practice clock/loop/metronome semantics are recorded in ADR-0013; at loop wrap `Main`
+releases inputs, resets fusion/audio/highlights and updates the falling-note view to the
+section timeline (hand-filtered and loop-sliced, renumbered ids). `_apply_records` looks up
+required fingering in the active gameplay timeline, not the source timeline.
 
 ## 5. Data flow
 
@@ -268,9 +274,13 @@ MidiBackend (abstract) ──► MidiInputEngine ──► SensorFusionEngine
 
 ## 11. Frame, clock and error model
 
-- `Main._process` sample: read `Time.get_ticks_usec()`, compute song time = ticks −
-  `_song_start_us`, run selftest steps (if enabled), step hand simulation (if active),
-  advance misses, update falling notes/HUD, reconcile highlights, pump audio.
+- `Main._process` sample: read `Time.get_ticks_usec()`, call `PracticeSession.tick(raw)` to
+  obtain song time, loop-wrap state and metronome beats (handling wrap resets), run selftest
+  steps (if enabled), step hand simulation (if active), advance misses, update falling
+  notes/HUD, reconcile highlights, pump audio.
+- `PracticeSession` owns the raw-time → song-time mapping (`speed` 0.25–2.0x, pause/resume,
+  loop wrap) and resets gameplay per loop pass; `Main` never derives musical time by
+  subtracting a start timestamp directly.
 - `GameplayEngine` and fusion use explicit song/event timestamps; audio rendering uses
   `AudioStreamGenerator` sample clock. Frame time never drives musical timing directly.
 - Errors are contained: malformed MIDI/SysEx is discarded or recovered; invalid profiles

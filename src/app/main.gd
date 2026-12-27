@@ -103,6 +103,17 @@ const SIM_LIFT_US := 40000
 const SIM_HOVER_HEIGHT_M := 0.050
 const SIM_CONTACT_CLEARANCE_M := 0.002
 
+## Demo practice settings: 120 BPM matches the 0.5 s demo beat; loop A/B covers bars 1-2.
+const DEMO_BPM := 120.0
+const DEMO_LOOP_START_US := 4000000
+const DEMO_LOOP_END_US := 8000000
+const SPEED_STEPS: Array[float] = [1.0, 0.75, 0.5, 0.25]
+const PRACTICE_HAND_STEPS: Array[int] = [0, OPVRTypes.HandId.LEFT, OPVRTypes.HandId.RIGHT]
+## Metronome click pitches sit above the 88-key range (A0=21..C8=108) so clicks never
+## collide with playable piano notes in the placeholder synth.
+const METRONOME_ACCENT_MIDI := 110
+const METRONOME_NORMAL_MIDI := 109
+
 ## Scripted end-to-end self-test (run: godot --headless --xr-mode off --path . -- --selftest).
 ## Times are song-relative microseconds. It plays the opening notes through the
 ## synthetic MIDI path, then through simulated hand contact, then in muted mode.
@@ -142,6 +153,7 @@ var _midi_engine: MidiInputEngine = null
 var _hand_tracking: PianoHandTrackingEngine = null
 var _contact_engine: PianoContactRecognitionEngine = null
 var _fusion: SensorFusionEngine = null
+var _practice: PracticeSession = null
 var _gameplay: GameplayEngine = null
 var _synth: PianoSynth = null
 
@@ -157,7 +169,11 @@ var _xr_active: bool = false
 
 var _input_mode: String = INPUT_MODE_MIDI
 var _sound_mode: int = OPVRTypes.SoundMode.VIRTUAL_PIANO
-var _song_start_us: int = 0
+var _practice_hand: int = 0
+var _loop_enabled: bool = false
+var _speed_index: int = 0
+var _metronome_enabled: bool = false
+var _last_beat_text: String = ""
 var _finished: bool = false
 var _last_judgement_text: String = "-"
 var _qwerty_down: Dictionary = {}
@@ -177,11 +193,10 @@ func _ready() -> void:
 	_setup_timeline_and_engines()
 	_setup_audio()
 	_setup_hud()
-	_start_song()
 	_selftest = OS.get_cmdline_user_args().has("--selftest")
+	# Selftest starts at song time 3.7 s so the first note (4.0 s) is 0.3 s away.
+	_start_song(3700000 if _selftest else -1)
 	if _selftest:
-		# Start the song clock at 3.7 s so the first note (4.0 s) is 0.3 s away.
-		_song_start_us = Time.get_ticks_usec() - 3700000
 		print("[SELFTEST] start (song t = 3.7 s)")
 
 
@@ -311,7 +326,6 @@ func _setup_world_anchor() -> void:
 
 func _setup_timeline_and_engines() -> void:
 	_timeline = DemoScore.build_timeline()
-	_falling_notes.set_timeline(_timeline, _layout)
 
 	_midi_engine = MidiInputEngine.new()
 	_midi_engine.note_on.connect(_on_midi_note_on)
@@ -324,9 +338,34 @@ func _setup_timeline_and_engines() -> void:
 	_contact_engine.configure(_profile, _layout)
 
 	_fusion = SensorFusionEngine.new()
-	_gameplay = GameplayEngine.new()
-	_gameplay.setup(_timeline, OPVRTypes.FingeringMode.FREE)
+	_practice = PracticeSession.new()
+	_gameplay = _practice.gameplay
+	_configure_practice()
 	_synth = PianoSynth.new(44100.0)
+
+
+func _practice_options() -> Dictionary:
+	return {
+		"fingering_mode": _gameplay.fingering_mode,
+		"practice_hand": _practice_hand,
+		"loop_enabled": _loop_enabled,
+		"loop_start_us": DEMO_LOOP_START_US,
+		"loop_end_us": DEMO_LOOP_END_US,
+		"speed": float(SPEED_STEPS[_speed_index]),
+		"metronome_enabled": _metronome_enabled,
+		"bpm": DEMO_BPM,
+		"beats_per_bar": 4,
+	}
+
+
+## Rebuilds the session section timeline (hand filter + loop slice) and updates the
+## falling-note cascade to show exactly the notes that will be judged.
+func _configure_practice() -> void:
+	var errors: PackedStringArray = _practice.configure(_timeline, _practice_options())
+	if not errors.is_empty():
+		push_error("Practice configuration failed: %s" % "; ".join(errors))
+		return
+	_falling_notes.set_timeline(_practice.section_timeline, _layout)
 
 
 func _setup_audio() -> void:
@@ -378,7 +417,7 @@ func _setup_hud() -> void:
 # ---------------------------------------------------------------------------
 
 
-func _start_song() -> void:
+func _start_song(start_song_us: int = -1) -> void:
 	_audio_playback = (
 		_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback
 		if _audio_player != null
@@ -389,40 +428,71 @@ func _start_song() -> void:
 	_fusion.reset()
 	_hand_tracking.reset()
 	_contact_engine.reset()
-	_gameplay.setup(_timeline, _gameplay.fingering_mode)
 	_qwerty_down.clear()
 	_sim_presses.clear()
 	_active_highlights.clear()
 	_highlights_dirty = true
 	_finished = false
 	_last_judgement_text = "-"
-	_song_start_us = Time.get_ticks_usec()
-	_falling_notes.update_time(0)
-	_update_hud(_song_start_us, 0)
+	_last_beat_text = ""
+	var raw_us: int = Time.get_ticks_usec()
+	if not _practice.start(raw_us, start_song_us):
+		push_error("PracticeSession could not start (not configured).")
+	var song_now: int = _practice.get_current_song_time(raw_us)
+	_falling_notes.update_time(song_now)
+	_update_hud(raw_us, song_now)
 
 
 func _process(_delta: float) -> void:
 	var ticks_us: int = Time.get_ticks_usec()
-	var song_us: int = ticks_us - _song_start_us
+	var tick: Dictionary = _practice.tick(ticks_us)
+	var song_us: int = int(tick["song_time_us"])
+	if bool(tick["wrapped"]):
+		_handle_loop_wrap(int(tick["pass_index"]))
+	var beats: Array = tick["beats"]
+	if not beats.is_empty():
+		_on_metronome_beats(beats)
 	if _selftest:
 		_selftest_tick(song_us)
 	if not _sim_presses.is_empty():
 		_step_hand_simulation(song_us)
+	_finished = bool(tick["finished"])
 	if not _finished:
 		var missed: Array[JudgementRecord] = _gameplay.advance_to(song_us)
 		if not missed.is_empty():
 			_apply_records(missed)
-		if (
-			song_us > _timeline.duration_us() + 2500000
-			and _gameplay.get_pending_note_ids().is_empty()
-		):
-			_finished = true
 	_falling_notes.update_time(song_us)
 	if _highlights_dirty:
 		_keyboard_view.apply_highlights(_active_highlights)
 		_highlights_dirty = false
 	_pump_audio()
 	_update_hud(ticks_us, song_us)
+
+
+func _handle_loop_wrap(pass_index: int) -> void:
+	# The session has already reset gameplay for the new pass. Release inputs and
+	# recognition/audio state so a held note cannot leak across the loop boundary.
+	_release_all_inputs()
+	_fusion.reset()
+	_synth.all_notes_off()
+	_qwerty_down.clear()
+	_sim_presses.clear()
+	_active_highlights.clear()
+	_highlights_dirty = true
+	_last_judgement_text = "Loop pass %d started" % (pass_index + 1)
+
+
+func _on_metronome_beats(beats: Array) -> void:
+	for entry in beats:
+		if not (entry is Dictionary):
+			continue
+		var accent: bool = bool(entry["accent"])
+		var click_note: int = METRONOME_ACCENT_MIDI if accent else METRONOME_NORMAL_MIDI
+		_synth.note_on(click_note, 118 if accent else 82)
+		_synth.note_off(click_note)
+		_last_beat_text = (
+			"beat %d%s" % [int(entry["beat_in_bar"]) + 1, " (accent)" if accent else ""]
+		)
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +514,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _song_time_now() -> int:
-	return Time.get_ticks_usec() - _song_start_us
+	if _practice == null:
+		return 0
+	return _practice.get_current_song_time(Time.get_ticks_usec())
 
 
 func _on_key_pressed(code: int) -> void:
@@ -458,8 +530,20 @@ func _on_key_pressed(code: int) -> void:
 		KEY_F2:
 			_toggle_fingering_mode()
 			return
+		KEY_F3:
+			_cycle_practice_hand()
+			return
+		KEY_F4:
+			_toggle_loop()
+			return
 		KEY_F5:
 			_start_song()
+			return
+		KEY_F6:
+			_cycle_speed()
+			return
+		KEY_F7:
+			_toggle_metronome()
 			return
 		KEY_ESCAPE:
 			_quit_game(0)
@@ -532,10 +616,41 @@ func _toggle_sound_mode() -> void:
 
 func _toggle_fingering_mode() -> void:
 	if _gameplay.fingering_mode == OPVRTypes.FingeringMode.FREE:
-		_gameplay.set_fingering_mode(OPVRTypes.FingeringMode.GUIDANCE)
+		_practice.set_fingering_mode(OPVRTypes.FingeringMode.GUIDANCE)
 	else:
-		_gameplay.set_fingering_mode(OPVRTypes.FingeringMode.FREE)
+		_practice.set_fingering_mode(OPVRTypes.FingeringMode.FREE)
 	_update_hud(Time.get_ticks_usec(), _song_time_now())
+
+
+func _cycle_practice_hand() -> void:
+	_release_all_inputs()
+	var index: int = PRACTICE_HAND_STEPS.find(_practice_hand)
+	_practice_hand = PRACTICE_HAND_STEPS[(index + 1) % PRACTICE_HAND_STEPS.size()]
+	_apply_practice_change()
+
+
+func _toggle_loop() -> void:
+	_release_all_inputs()
+	_loop_enabled = not _loop_enabled
+	_apply_practice_change()
+
+
+func _cycle_speed() -> void:
+	_speed_index = (_speed_index + 1) % SPEED_STEPS.size()
+	_practice.set_speed(float(SPEED_STEPS[_speed_index]), Time.get_ticks_usec())
+
+
+func _toggle_metronome() -> void:
+	_metronome_enabled = not _metronome_enabled
+	_last_beat_text = ""
+	_practice.set_metronome_enabled(_metronome_enabled)
+
+
+## Rebuilds the practice section and restarts the song (hand/loop changes alter the
+## judged section, so they restart; speed and metronome toggles apply live).
+func _apply_practice_change() -> void:
+	_configure_practice()
+	_start_song()
 
 
 # ---------------------------------------------------------------------------
@@ -635,8 +750,13 @@ func _ingest_fused(events: Array[NoteDetection]) -> void:
 
 
 func _apply_records(records: Array[JudgementRecord]) -> void:
+	# Note ids belong to the active practice section timeline (renumbered by hand
+	# filtering / loop slicing), not necessarily the source timeline.
+	var active_timeline: MusicalTimeline = _gameplay.get_timeline()
 	for rec in records:
-		var note: ScoreNote = _timeline.get_note(rec.note_id)
+		var note: ScoreNote = (
+			active_timeline.get_note(rec.note_id) if active_timeline != null else null
+		)
 		var required_text: String = ""
 		if note != null and note.has_required_fingering():
 			required_text = " req " + OPVRTypes.finger_label(note.hand_id, note.finger_id)
@@ -696,6 +816,30 @@ func _update_hud(_ticks_us: int, song_us: int) -> void:
 		if _gameplay.fingering_mode == OPVRTypes.FingeringMode.FREE
 		else "Finger guidance"
 	)
+	var hand_text: String = "both hands"
+	if _practice_hand == OPVRTypes.HandId.LEFT:
+		hand_text = "left hand only"
+	elif _practice_hand == OPVRTypes.HandId.RIGHT:
+		hand_text = "right hand only"
+	var loop_text: String = "off"
+	if _loop_enabled:
+		loop_text = (
+			"%.1f-%.1f s (pass %d)"
+			% [
+				float(DEMO_LOOP_START_US) / 1000000.0,
+				float(DEMO_LOOP_END_US) / 1000000.0,
+				_practice.get_pass_index() + 1
+			]
+		)
+	var metronome_text: String = "off"
+	if _metronome_enabled:
+		metronome_text = "ON %d BPM" % int(DEMO_BPM)
+		if not _last_beat_text.is_empty():
+			metronome_text += "  " + _last_beat_text
+	var practice_line: String = (
+		"Practice: %s  |  Loop A/B: %s  |  Speed: %.2fx  |  Metronome: %s"
+		% [hand_text, loop_text, _practice.speed, metronome_text]
+	)
 	var status_line: String = (
 		"Finished - press F5 to restart"
 		if _finished
@@ -719,12 +863,13 @@ func _update_hud(_ticks_us: int, song_us: int) -> void:
 	if _xr_active:
 		if _xr_hud != null:
 			_xr_hud.text = (
-				"OpenPianoVR prototype (%s)\nInput: %s  |  Sound: %s  |  %s\n%s\nLast: %s\n%s"
+				"OpenPianoVR prototype (%s)\nInput: %s  |  Sound: %s  |  %s\n%s\n%s\nLast: %s\n%s"
 				% [
 					"XR" if _xr_active else "Desktop",
 					input_text,
 					sound_text,
 					fingering_text,
+					practice_line,
 					summary,
 					_last_judgement_text,
 					status_line,
@@ -758,11 +903,13 @@ func _update_hud(_ticks_us: int, song_us: int) -> void:
 						]
 					),
 					"Input: %s  |  Sound: %s  |  %s" % [input_text, sound_text, fingering_text],
+					practice_line,
 					summary,
 					"Last: %s" % _last_judgement_text,
 					status_line,
 					"QWERTY notes: Z S X D C V G B H N J M (C3-B3)  /  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P (C4-E5)",
-					"Tab: input mode  |  F1: sound mode (virtual / physical-muted)  |  F2: fingering  |  F5: restart  |  Esc: quit",
+					"Tab: input  |  F1: sound  |  F2: fingering  |  F3: practice hand  |  F4: loop A/B",
+					"F6: speed (1.0/0.75/0.5/0.25x)  |  F7: metronome  |  F5: restart  |  Esc: quit",
 					LEAD_IN_TEXT,
 				]
 			)
@@ -796,6 +943,10 @@ func get_keyboard_view() -> PianoKeyboardView:
 
 func get_falling_notes_view() -> FallingNotesView:
 	return _falling_notes
+
+
+func get_practice_session() -> PracticeSession:
+	return _practice
 
 
 func get_gameplay_engine() -> GameplayEngine:
@@ -963,6 +1114,55 @@ func _selftest_finish() -> void:
 		_gameplay.fingering_mode == OPVRTypes.FingeringMode.GUIDANCE,
 		"restart should keep selected fingering mode"
 	)
+	# Practice controls smoke: F7 metronome, F4 loop A/B, F3 practice hand, F6 speed.
+	_toggle_metronome()
+	_selftest_expect(
+		_metronome_enabled and _practice.metronome.enabled, "F7 should enable the metronome"
+	)
+	_toggle_loop()
+	_selftest_expect(_loop_enabled and _practice.loop_enabled, "F4 should enable loop A/B")
+	_selftest_expect(
+		_practice.section_timeline.note_count() == 12,
+		"loop 4.0-8.0 s should hold 12 notes, got %d" % _practice.section_timeline.note_count()
+	)
+	_cycle_practice_hand()
+	_selftest_expect(_practice_hand == OPVRTypes.HandId.LEFT, "F3 should select left-hand practice")
+	_selftest_expect(
+		_practice.section_timeline.note_count() == 4,
+		(
+			"left hand inside the loop should hold 4 notes, got %d"
+			% _practice.section_timeline.note_count()
+		)
+	)
+	_cycle_practice_hand()
+	_selftest_expect(
+		_practice_hand == OPVRTypes.HandId.RIGHT, "F3 should cycle to right-hand practice"
+	)
+	_selftest_expect(
+		_practice.section_timeline.note_count() == 8,
+		(
+			"right hand inside the loop should hold 8 notes, got %d"
+			% _practice.section_timeline.note_count()
+		)
+	)
+	_cycle_practice_hand()
+	_selftest_expect(_practice_hand == 0, "F3 should cycle back to both hands")
+	_toggle_loop()
+	_selftest_expect(
+		not _loop_enabled and _practice.section_timeline.note_count() == _timeline.note_count(),
+		"loop off should restore all notes"
+	)
+	_cycle_speed()
+	_selftest_expect(
+		absf(_practice.speed - 0.75) < 0.0001,
+		"F6 should select 0.75x speed, got %.2f" % _practice.speed
+	)
+	_cycle_speed()
+	_cycle_speed()
+	_cycle_speed()
+	_selftest_expect(absf(_practice.speed - 1.0) < 0.0001, "F6 should cycle back to 1.0x speed")
+	_toggle_metronome()
+	_selftest_expect(not _metronome_enabled, "F7 should disable the metronome again")
 	if _selftest_failures.is_empty():
 		print("[SELFTEST] PASS: MIDI, hand-contact and muted pipelines verified end-to-end.")
 		_quit_game(0)

@@ -27,11 +27,13 @@ keyboard attached, Godot 4.8-stable official Linux binary).
 
 | Date | Check | Command | Result |
 |---|---|---|---|
-| 2026-12-26 | Unit tests (99) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 99 PASS 99 FAIL 0` (~0.45 s) |
+| 2026-12-26 | Unit tests (99) | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 108 PASS 108 FAIL 0` (~0.5 s) |
 | 2026-12-26 | GDScript format | `gdformat --check src tests` (gdtoolkit 4.8.0) | PASS — 43 files unchanged |
 | 2026-12-26 | GDScript lint | `gdlint src tests` | PASS — no problems |
 | 2026-12-26 | Scene smoke (30 frames, headless, desktop preview) | `godot --headless --xr-mode off --path . --quit-after 30` | PASS — exits 0; desktop preview message (harmless AudioStreamGenerator leak warning at forced `--quit-after`) |
 | 2026-12-26 | End-to-end self-test | `godot --headless --xr-mode off --path . -- --selftest` | PASS — MIDI 6 perfect confirmed; hand contact 3 provisional hits; muted 5 hits with synth inactive; toggle/restart verified |
+| 2026-12-27 | Unit tests (108) incl. practice core | `GODOT_BIN=... ./scripts/test.sh` | PASS — `TOTAL 108 PASS 108 FAIL 0` (~0.5 s); new `test_practice.gd` (9 tests): metronome, hand filter/slice, validation, speed/pause clock, finish rules, loop wrap/pass stats, hand practice/fingering, speed+loop+metronome toggles |
+| 2026-12-27 | End-to-end self-test + practice controls | `GODOT_BIN=... ./scripts/smoke.sh` | PASS — existing phases unchanged; F7 metronome, F4 loop (12 notes in 4.0–8.0 s), F3 hand filter (left 4 / right 8 / both), loop off (24 notes), F6 speed cycle 0.75x → 1.0x verified |
 | 2026-12-26 | OpenXR runtime | host has no XR runtime | Not available on dev host (expected) |
 
 ## 3. Device test entries

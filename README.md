@@ -8,12 +8,13 @@ with **any physical piano or keyboard** (acoustic, digital, MIDI, or non-MIDI) a
 **without any physical instrument** via a virtual piano. MIDI is supported and recommended
 for precision, but is never required.
 
-> **Project status: Phase 0 complete (research + architecture), Phase 1 in progress.**
-> The repository currently contains a tested core engine suite and a desktop/headless
-> vertical-slice prototype. Native hardware paths (OpenXR hand provider, Android MIDI
-> plugin, calibration wizard, passthrough, real SoundFont audio) are specified but **not
-> yet implemented or verified on any headset** — no Quest 3, PICO 4 or PICO 4 Ultra hardware
-> was attached during this increment. See [docs/testing/hardware-test-log.md](docs/testing/hardware-test-log.md).
+> **Project status: Phase 0 complete (research + architecture); Phase 1 in progress.**
+> The repository contains a tested core engine suite (including Phase 4 practice features
+> in the core) and a desktop/headless vertical-slice prototype. Native hardware paths
+> (OpenXR hand provider, Android MIDI plugin, calibration wizard, passthrough, real
+> SoundFont audio) are specified but **not yet implemented or verified on any headset** — no
+> Quest 3, PICO 4 or PICO 4 Ultra hardware was attached during this increment. See
+> [docs/testing/hardware-test-log.md](docs/testing/hardware-test-log.md).
 
 ## What works today
 
@@ -27,11 +28,12 @@ for precision, but is never required.
 | Hand-contact recognition (Source A): proximity/velocity/dwell press criteria, hysteresis, chords, slide, occlusion grace with explicit uncertainty | Implemented, unit-tested | `src/core/contact/piano_contact_recognition_engine.gd` |
 | Sensor fusion: MIDI authority, estimate→confirm correlation, finger attachment, two-source non-MIDI confirmation, dedupe | Implemented, unit-tested | `src/core/recognition/sensor_fusion_engine.gd` |
 | Gameplay judge: timing windows, Free/Guidance fingering, combo, accuracy, provisional→confirmed upgrades | Implemented, unit-tested | `src/core/gameplay/` |
-| Placeholder piano synth (polyphonic wavetable, sustain pedal, audio pump) | Implemented, unit-tested (DSP only) | `src/core/audio/piano_synth.gd` |
+| Practice core: hand filter, section slicing, loop A/B with per-pass resets/stats, speed 0.25–2.0x preserving position, pause/resume, stateless metronome grid, finish rules | Implemented, unit-tested; wired into the prototype | `src/core/practice/`, `src/core/gameplay/musical_timeline.gd` |
+| Placeholder piano synth (polyphonic wavetable, sustain pedal, audio pump, metronome clicks) | Implemented, unit-tested (DSP only) | `src/core/audio/piano_synth.gd` |
 | Spatial prototype: world-locked `PianoWorldAnchor` → `PianoRoot` → keys, falling notes, hit zone; desktop preview + OpenXR entry | Implemented, scene smoke + scripted end-to-end self-test | `src/spatial/`, `src/app/`, `scenes/main.tscn` |
 | Platform capability descriptors (Generic OpenXR, Meta Quest 3, PICO 4, PICO 4 Ultra) | Implemented as descriptors only | `src/platform/` |
 | Research: hand tracking, CV, piano recognition, MIDI, audio, platforms, licensing | Complete (2026-12-26), sources cited | `docs/` |
-| Native OpenXR hand-tracking provider, Android `android.media.midi` plugin, 3D hand visualisation, calibration wizard, practice tools, Score Studio, real SoundFont engine | **Not implemented yet** | See [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Native OpenXR hand-tracking provider, Android `android.media.midi` plugin, 3D hand visualisation, calibration wizard, practice UI/results screen, Score Studio, real SoundFont engine | **Not implemented yet** | See [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 ## Quick start (desktop preview)
 
@@ -43,7 +45,7 @@ No paid tools or services are required.
 godot --path . --xr-mode off
 # or simply `godot --path .` (if no OpenXR runtime is present Godot falls back to desktop)
 
-# Run the unit tests (99 tests, dependency-free runner)
+# Run the unit tests (108 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
 # Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted)
@@ -60,13 +62,19 @@ The project also has a `Makefile`: `make test`, `make smoke`, `make verify`, `ma
 | `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P` | Upper octave C4–E5 |
 | `Z S X D C V G B H N J M` | Lower octave C3–B3 |
 | `Tab` | Toggle input mode: **MIDI simulation** (raw MIDI bytes → parser) / **Hand-contact simulation** (estimated fingertip trajectories → contact engine) |
-| `F1` | Toggle sound mode: virtual piano synth / physical piano (headset muted, recognition continues) |
+| `F1` | Toggle sound mode: virtual piano synth / physical piano (headset muted, recognition continues; metronome clicks remain audible as a practice cue) |
 | `F2` | Toggle fingering mode: Free / Guidance |
-| `F5` | Restart the demo |
+| `F3` | Cycle practice hand: both → left only → right only (rebuilds and restarts the practice section) |
+| `F4` | Toggle loop A/B over bars 1–2 (4.0–8.0 s at 120 BPM; pass counter shown; restarts) |
+| `F5` | Restart the demo / current practice section |
+| `F6` | Cycle speed live: 1.0 → 0.75 → 0.5 → 0.25 → 1.0 (song position preserved) |
+| `F7` | Toggle metronome (120 BPM, 4/4, accented downbeats, aligned to loop start) |
 | `Esc` | Quit |
 
-The built-in demo is the opening of *Ode to Joy* (public domain), 24 notes, with
-fingerings, starting 4 s after launch.
+The built-in demo is the opening of *Ode to Joy* (public domain), 24 notes (16 right-hand
+melody + 8 left-hand bass), with fingerings, starting 4 s after launch. The keyboard
+mapping covers C3–E5, so the whole demo can be played on QWERTY. In loop mode each pass is
+judged fresh (notes reset, pass stats saved); the loop slice shows only its own notes.
 
 ## How the prototype works
 
@@ -98,12 +106,13 @@ src/core/          Pure GDScript engines (no scene-tree or vendor dependencies)
   contact/         PianoContactRecognitionEngine
   recognition/     SensorFusionEngine
   gameplay/        MusicalTimeline, ScoreNote, GameplayEngine, JudgementRecord
+  practice/        PracticeSession (clock/loop/speed/pause/hand filter/pass stats), Metronome
   audio/           PianoSynth (placeholder; production audio engine still to come)
 src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
 src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider, MetaXRProvider, PicoXRProvider
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 10 suites (99 tests)
+tests/             Dependency-free GDScript test runner + 11 suites (108 tests)
 scripts/           test.sh, smoke.sh
 tools/             check_docs.py (documentation/compliance completeness check)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)

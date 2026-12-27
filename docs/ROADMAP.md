@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Living document; last updated 2026-12-26 |
-| Current phase | **Phase 0 complete; Phase 1 in progress** (desktop slice done, hardware slice pending) |
+| Status | Living document; last updated 2026-12-27 |
+| Current phase | **Phase 0 complete; Phase 1 in progress** (desktop slice + practice core done; hardware slice pending) |
 | Gate rule | A phase closes only when every exit criterion is verified (tests + docs + device logs where applicable) |
 
 ## Phase 0 — Research and Architecture (COMPLETE, 2026-12-26)
@@ -37,11 +37,15 @@ play or mute headset audio, stay spatially stable.
 
 - [x] Core domain model, calibration engine + profile persistence, MIDI parser + input
       engine (hot-plug/reconnect/sustain/pitch bend/CC), hand-contact engine, sensor fusion,
-      gameplay judge, placeholder synth — 99 passing unit tests.
+      gameplay judge, placeholder synth — 108 passing unit tests.
 - [x] World-locked spatial prototype scene (`PianoWorldAnchor → PianoRoot → KeyboardGeometry,
       FallingNotes, HitZone`) with desktop preview, XR entry path, utility HUD.
 - [x] Scripted end-to-end self-test: MIDI simulation hits → hand-contact estimated hits →
-      muted recognition → fingering mode toggle → restart (`make smoke`).
+      muted recognition → fingering mode toggle → restart → practice-control checks
+      (`make smoke`).
+- [x] Phase 4 practice core groundwork: `PracticeSession`/`Metronome` (loop A/B, speed,
+      metronome, hand-specific practice, pass stats) with 9 tests and prototype controls;
+      practice UI/analytics and device playtests remain open.
 - [x] Platform capability descriptors and provider contracts; docs/licence baseline.
 
 ### Remaining Phase 1 work (not yet done)
@@ -103,7 +107,14 @@ physical instrument; same musical input architecture as physical play.
 
 ## Phase 4 — Complete Gameplay
 
-- [ ] Practice mode, loop A/B, adjustable speed, metronome, hand-specific practice.
+- [x] **Practice core (software-verified 2026-12-27):** `PracticeSession` + `Metronome` —
+      hand filter/section slicing, loop A/B with fresh pass resets + pass stats, speed
+      0.25–2.0x preserving position, pause/resume, stateless metronome grid (loop-aligned),
+      finish rules; 9 unit tests + prototype controls F3/F4/F6/F7 in the self-test
+      (ADR-0013). No hardware/UI validation yet.
+- [ ] Practice UI/results screen, pass analytics/cumulative scoring, count-in, loop-bound
+      selection by the user, metronome BPM/time-signature UI; device playtesting of practice
+      modes.
 - [ ] Range-aware UI: greyed unavailable notes, optional extra virtual keyboard for
       out-of-range notes; 25–88 key layouts.
 - [ ] Guidance visuals (hand/finger colors, finger numbers, press/release) and Free mode

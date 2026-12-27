@@ -37,7 +37,7 @@
 ## Tests performed / passed / failed
 
 - `godot --headless --xr-mode off --path . --import` → OK.
-- `./scripts/test.sh` → **99/99 passing** (~0.45 s): calibration 9, hand domain 7, hand
+- `./scripts/test.sh` → **99/99 passing** (~0.45 s) [snapshot 2026-12-26; see README for current counts]: calibration 9, hand domain 7, hand
   tracking engine 8, MIDI parser 12, MIDI engine 10, contact 13, fusion 15, gameplay 14,
   synth 8, platform 3.
 - `./scripts/smoke.sh` → scene smoke 30 frames exit 0; `--selftest` PASS:

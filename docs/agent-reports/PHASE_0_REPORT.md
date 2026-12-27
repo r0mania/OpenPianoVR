@@ -6,6 +6,7 @@
 | Prepared by | Principal Architect / Technical Lead (reviewing four research agents + implementation) |
 | Status | Phase 0 **complete**; Phase 1 groundwork delivered (desktop/headless), hardware slice **not yet verified** |
 | Repository state | 3+ commits on `main`; 99 unit tests, scene smoke and scripted self-test passing; lint/format clean |
+| Snapshot note | This report is a dated snapshot (2026-12-26). Later increments (e.g. `PianoHandTrackingEngine`, practice core) are recorded in separate reports; see README/ROADMAP for current counts. |
 
 ## 1. Executive summary
 

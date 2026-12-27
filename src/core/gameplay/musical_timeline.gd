@@ -71,6 +71,52 @@ func get_midi_range() -> Vector2i:
 	return Vector2i(low, high)
 
 
+## Earliest note start time in microseconds, or 0 when the timeline is empty.
+func first_start_us() -> int:
+	if notes.is_empty():
+		return 0
+	return notes[0].start_us
+
+
+## Returns a new timeline containing notes for one hand (0 = both hands).
+## Notes are copied, absolute times are preserved and ids are renumbered from 1.
+## The source timeline is never mutated.
+func filter_by_hand(practice_hand: int) -> MusicalTimeline:
+	var result := MusicalTimeline.new()
+	result.title = title
+	if (
+		practice_hand != 0
+		and practice_hand != OPVRTypes.HandId.LEFT
+		and practice_hand != OPVRTypes.HandId.RIGHT
+	):
+		result.finalize()
+		return result
+	for note in notes:
+		if practice_hand == 0 or note.hand_id == practice_hand:
+			var copy: ScoreNote = ScoreNote.from_dict(note.to_dict())
+			copy.id = 0
+			result.add_note(copy)
+	result.finalize()
+	return result
+
+
+## Returns a new timeline with notes whose start time lies in [start_us, end_us).
+## Absolute times are preserved, ids are renumbered from 1, order is finalized.
+func slice(start_us: int, end_us: int) -> MusicalTimeline:
+	var result := MusicalTimeline.new()
+	result.title = title
+	if end_us <= start_us:
+		result.finalize()
+		return result
+	for note in notes:
+		if note.start_us >= start_us and note.start_us < end_us:
+			var copy: ScoreNote = ScoreNote.from_dict(note.to_dict())
+			copy.id = 0
+			result.add_note(copy)
+	result.finalize()
+	return result
+
+
 ## Builds a timeline from dictionaries:
 ## { "midi_note": int, "start_us": int, "duration_us": int,
 ##   "hand_id": int (optional), "finger_id": int (optional), "velocity": int (optional) }
