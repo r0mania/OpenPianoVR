@@ -7,7 +7,7 @@ on:
 
 env:
   GODOT_VERSION: "4.8-stable"
-  GODOT_BIN: /opt/godot/Godot_v4.8-stable_linux.x86_64
+  GODOT_BIN: ${{ github.workspace }}/.ci-tools/godot/Godot_v4.8-stable_linux.x86_64
 
 jobs:
   verify:
@@ -39,8 +39,8 @@ jobs:
           curl --fail --silent --show-error --location \
             --output /tmp/godot.zip \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          sudo mkdir -p /opt/godot
-          sudo unzip -q -o /tmp/godot.zip -d /opt/godot
+          mkdir -p "$(dirname "$GODOT_BIN")"
+          unzip -q -o /tmp/godot.zip -d "$(dirname "$GODOT_BIN")"
           chmod +x "$GODOT_BIN"
           "$GODOT_BIN" --version
 
