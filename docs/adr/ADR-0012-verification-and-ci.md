@@ -17,7 +17,7 @@ repeatable evidence record.
 
 1. **Four verification levels:**
    - **L0 Static:** Godot import/compile, `gdformat --check`, `gdlint`, `tools/check_docs.py`.
-   - **L1 Unit:** headless GDScript tests (`scripts/test.sh`, 111 tests) required for every
+   - **L1 Unit:** headless GDScript tests (`scripts/test.sh`, 117 tests) required for every
      engine change, including failure/uncertainty cases.
    - **L2 App simulation:** 30-frame headless scene smoke + scripted end-to-end self-test
      (`scripts/smoke.sh`, `-- --selftest`) exercising MIDI-sim → hand-contact-sim → muted

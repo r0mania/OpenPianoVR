@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline (Phase 0/1); code-verified by 111 tests |
+| Status | Baseline (Phase 0/1); code-verified by 117 tests |
 | Date | 2026-12-26 |
 | Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
 | Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
@@ -358,11 +358,37 @@ empty when disabled, when `to <= from`, or for negative indices).
   MIDI note detection: `source=MIDI`, `status=CONFIRMED`, `confidence=1.0`,
   `source_id=connected device id`, `reason="<event>:ch<channel>"` (event: `midi_note_on`,
   `midi_note_off`, `midi_retrigger`, `<reason>` for batch releases).
-- **Android plugin protocol (future):** Kotlin `GodotPlugin` methods/events: list devices
-  (`id`, `name`, `manufacturer`, `transport`, ports, connected), open/close device, emit
-  device list changes (hot-plug), emit raw input bytes with monotonic receipt timestamp (ns→µs)
-  and device id, error events; USB permission request flow; BLE scan/pair + open via
-  `MidiManager`. No MIDI parsing in the plugin. See `MIDI_RESEARCH.md`.
+- **Android MIDI adapter (implemented GDScript side, `src/platform/android_midi_backend.gd`):**
+  `AndroidMidiBackend extends MidiBackend`, constructed with an optional bridge object
+  (tests) or resolving the Godot Android engine singleton `"OpenPianoVRMidi"`
+  (`Engine.has_singleton` / `Engine.get_singleton`) lazily. `bind_bridge(bridge)` closes the
+  current input and clears state. Backend id = `"android_midi"`.
+  Bridge protocol (camelCase, matching the planned Kotlin `GodotPlugin`):
+  - `getDevices() -> Array` and optional `refreshDevices() -> Array` returning dictionaries
+    `{id, name, manufacturer, transport, input_ports, output_ports, connected, extra?}`.
+    Transport strings: `"usb"`, `"ble"`/`"bluetooth_le"`/`"bluetooth"`, `"virtual"`,
+    `"desktop"`/`"keyboard"`, anything else → `UNKNOWN`. Entries without an `id` or not
+    dictionaries are skipped; empty names become `"Unknown MIDI device"`; `connected`
+    defaults true; `input_ports` defaults 1, `output_ports` 0. The adapter caches the last
+    refreshed list (`get_devices()` returns copies).
+  - `openInput(device_id) -> String` (`""` = success, non-empty = error text) or `-> int`
+    (`0`/`OK` = success). Non-OK maps to `ERR_CANT_OPEN` (or the returned error code) with
+    `get_last_error()` preserved. Opening while another input is open closes it first.
+  - `closeInput() -> void`, optional `isInputOpen() -> bool` (if present it is trusted, so
+    a stream closed by the plugin is detected as not open on the next poll).
+  - `drainPackets() -> Array` of `{timestamp_us, bytes, device_id}` oldest first; `bytes`
+    may be `PackedByteArray` or `Array` of numeric bytes (empty/malformed packets dropped;
+    missing `device_id` becomes the open device id; missing timestamp = 0 so
+    `MidiInputEngine` substitutes its poll time). Bridge queue is cleared by draining;
+    draining while closed returns `[]` without calling the bridge.
+  - optional `getDiagnostics() -> Dictionary` passthrough.
+  Timestamps are monotonic microseconds; Android `System.nanoTime()/1000` is
+  `CLOCK_MONOTONIC` like Godot's `Time.get_ticks_usec()` — verify clock alignment on
+  device. The adapter does **no** MIDI parsing; bytes flow into `MidiInputEngine`/`MidiParser`.
+  `MidiInputEngine` hot-plug (device detach/replug, backend self-close + cooldown reconnect,
+  note panic) is verified against a fake bridge; the Kotlin plugin itself is not built or
+  tested yet. USB permission flow and BLE scan/pair/open remain plugin responsibilities
+  (see `MIDI_RESEARCH.md`).
 
 ## 10. Audio contracts
 

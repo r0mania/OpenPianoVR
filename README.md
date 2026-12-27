@@ -25,6 +25,7 @@ for precision, but is never required.
 | Piano calibration geometry: 25–88 keys, custom dimensions, world transform, profile save/load (JSON, versioned) | Implemented, unit-tested | `src/core/calibration/`, `src/core/domain/piano_profile.gd` |
 | MIDI 1.0 byte-stream parser (running status, realtime in-stream, SysEx, 14-bit pitch bend) | Implemented, unit-tested | `src/core/midi/midi_parser.gd` |
 | MIDI input engine (discovery, selection, connect/disconnect, hot-plug, auto-reconnect, sustain, CC, pitch bend, all-notes-off, panic) | Implemented against an abstract backend, unit-tested | `src/core/midi/midi_input_engine.gd`, `src/core/midi/midi_backend.gd` |
+| Android MIDI backend adapter (GDScript side of the planned Kotlin `android.media.midi` plugin; pull-based bridge protocol, fake-bridge tested) | Implemented software-side, unit-tested; **Kotlin plugin + device tests pending** | `src/platform/android_midi_backend.gd` |
 | Hand-contact recognition (Source A): proximity/velocity/dwell press criteria, hysteresis, chords, slide, occlusion grace with explicit uncertainty | Implemented, unit-tested | `src/core/contact/piano_contact_recognition_engine.gd` |
 | Sensor fusion: MIDI authority, estimate→confirm correlation, finger attachment, two-source non-MIDI confirmation, dedupe | Implemented, unit-tested | `src/core/recognition/sensor_fusion_engine.gd` |
 | Gameplay judge: timing windows, Free/Guidance fingering, combo, accuracy, provisional→confirmed upgrades | Implemented, unit-tested | `src/core/gameplay/` |
@@ -46,7 +47,7 @@ No paid tools or services are required.
 godot --path . --xr-mode off
 # or simply `godot --path .` (if no OpenXR runtime is present Godot falls back to desktop)
 
-# Run the unit tests (111 tests, dependency-free runner)
+# Run the unit tests (117 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
 # Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted -> practice controls)
@@ -113,10 +114,10 @@ src/core/          Pure GDScript engines (no scene-tree or vendor dependencies)
   practice/        PracticeSession (clock/loop/speed/pause/hand filter/pass stats), Metronome
   audio/           PianoSynth (placeholder; production audio engine still to come)
 src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
-src/platform/      PlatformCapabilities, PlatformProvider, GenericOpenXRProvider, MetaXRProvider, PicoXRProvider
+src/platform/      PlatformCapabilities, PlatformProvider, Generic/Meta/PicoXRProvider, AndroidMidiBackend
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 11 suites (111 tests)
+tests/             Dependency-free GDScript test runner + 12 suites (117 tests)
 scripts/           test.sh, smoke.sh, benchmark.sh
 tools/             check_docs.py (docs/compliance check), parity_benchmark.gd (simulation benchmark)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)

@@ -5,7 +5,7 @@
 | Status | Approved baseline (Phase 0/1), implementation status annotated |
 | Date | 2026-12-26 |
 | Authority | Principal Architect; changes require ADR (`docs/adr/`) |
-| Code baseline | 111 headless tests + scene smoke + scripted end-to-end self-test + simulation parity benchmark passing |
+| Code baseline | 117 headless tests + scene smoke + scripted end-to-end self-test + simulation parity benchmark passing |
 
 ## 1. Architectural goals
 
@@ -84,10 +84,10 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | Gameplay | `gameplay/score_note.gd`, `musical_timeline.gd`, `judgement_record.gd`, `gameplay_engine.gd` | Timeline (hand filter/slice), judging, fingering modes, scoring stats | Implemented (core) |
 | Practice | `practice/practice_session.gd`, `practice/metronome.gd` | Section selection, speed/pause clock, loop A/B resets + pass stats, hand-specific practice, metronome grid | Implemented (core + prototype controls); UI/analytics pending |
 | Audio | `audio/piano_synth.gd` | Placeholder polyphonic wavetable synth | Implemented (placeholder); production engine pending |
-| Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd` | Capability descriptors mirroring the matrix | Implemented as descriptors only |
+| Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd`, `android_midi_backend.gd` | Capability descriptors mirroring the matrix; Android MIDI backend adapter (bridge protocol + fake-bridge tests) | Descriptors only for XR; Android MIDI GDScript adapter implemented, Kotlin plugin pending |
 | Spatial | `spatial/piano_world_anchor.gd`, `piano_keyboard_view.gd`, `falling_notes_view.gd` | World anchor, procedural keyboard, note cascade | Implemented (prototype) |
 | App | `app/main.gd`, `app/demo_score.gd` | Scene bootstrap, XR entry, desktop QWERTY simulation, HUD, audio pump, selftest | Implemented (prototype) |
-| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 11 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 111 tests passing |
+| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 12 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 117 tests passing |
 
 Not yet implemented (interfaces/designs exist or are referenced): native OpenXR hand
 provider, Android MIDI plugin/backend, calibration wizard UI, camera/visual pipeline,
@@ -246,9 +246,11 @@ Main (world origin = XR reference-space origin)
 ```
 MidiBackend (abstract) ──► MidiInputEngine ──► SensorFusionEngine
   ├─ MockMidiBackend (tests)
-  ├─ AndroidMidiBackend (future): Godot Android plugin (Kotlin, android.media.midi)
-  │     • device list / opened / closed / raw bytes + timestamps (USB + BLE transports)
-  │     • hot-plug broadcasts, USB permission flow, BLE scan/pair/openBluetoothDevice
+  ├─ AndroidMidiBackend (GDScript adapter implemented): bridge singleton "OpenPianoVRMidi"
+  │     • Kotlin Godot Android plugin (android.media.midi) — NOT built/tested yet
+  │     • bridge protocol: getDevices/refreshDevices, openInput/closeInput/isInputOpen,
+  │       drainPackets (raw bytes + timestamps, pull-based), optional getDiagnostics
+  │     • hot-plug diffing, USB permission flow, BLE scan/pair/openBluetoothDevice
   ├─ DesktopMidiBackend (future optional: OS MIDI via native plugin)
   └─ KeyboardMidiBackend (desktop simulation implemented inside Main via raw bytes)
 ```

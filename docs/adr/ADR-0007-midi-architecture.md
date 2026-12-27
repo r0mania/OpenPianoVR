@@ -40,6 +40,18 @@ core parser/engine must be testable without hardware.
 7. **Verification:** plugin/backend are not implemented in this increment; Phase 1 exit gate
    requires real-device USB + BLE tests and a compatibility list.
 
+## Addendum (2026-12-27)
+
+The GDScript side of the Android transport is now implemented as `AndroidMidiBackend`
+(`src/platform/android_midi_backend.gd`) against a pull-based bridge protocol
+(`getDevices`/`refreshDevices`, `openInput`, `closeInput`, `isInputOpen`, `drainPackets`,
+optional `getDiagnostics`) resolving the planned engine singleton `"OpenPianoVRMidi"`.
+It is unit-tested with a fake bridge (device parsing/transports, error paths, packet
+conversion, engine integration with hot-unplug and cooldown reconnect, diagnostics,
+rebinding) and does no MIDI parsing itself. Still pending: the Kotlin `GodotPlugin` wrapping
+`android.media.midi` (USB permission flow, BLE scan/pair/open), the Android build, and all
+on-device verification.
+
 ## Consequences
 
 - All instrument semantics are covered by 22 parser + engine unit tests with a mock

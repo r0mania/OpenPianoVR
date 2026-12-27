@@ -37,7 +37,7 @@ play or mute headset audio, stay spatially stable.
 
 - [x] Core domain model, calibration engine + profile persistence, MIDI parser + input
       engine (hot-plug/reconnect/sustain/pitch bend/CC), hand-contact engine, sensor fusion,
-      gameplay judge, placeholder synth — 99 passing unit tests at that snapshot (111 now).
+      gameplay judge, placeholder synth — 99 passing unit tests at that snapshot (117 now).
 - [x] World-locked spatial prototype scene (`PianoWorldAnchor → PianoRoot → KeyboardGeometry,
       FallingNotes, HitZone`) with desktop preview, XR entry path, utility HUD.
 - [x] Scripted end-to-end self-test: MIDI simulation hits → hand-contact estimated hits →
@@ -54,10 +54,16 @@ play or mute headset audio, stay spatially stable.
       install Godot Android export templates, JDK 17, Android SDK; configure one export
       preset per vendor with Godot OpenXR Vendors 5.2.1 (exclude Lynx; legal review for Meta
       components before distribution).
-- [ ] **Android MIDI plugin/backend:** Kotlin `GodotPlugin` wrapping `android.media.midi`
-      (USB permission flow, hot-plug, BLE scan/open, raw packets + monotonic timestamps);
-      `AndroidMidiBackend` in GDScript; device test with real keyboards; latency/jitter
-      measurement; compatibility list.
+- [x] **Android MIDI backend — GDScript adapter (software-verified 2026-12-27):**
+      `AndroidMidiBackend` against the pull-based bridge protocol for singleton
+      `"OpenPianoVRMidi"` (device parsing/transports, open/close/error/switch, packet
+      conversion/filtering, cooldown reconnect, hot-unplug/replug integration with
+      `MidiInputEngine`, diagnostics, rebinding); 6 tests with a fake bridge; protocol in
+      `CORE_CONTRACTS.md` §9, ADR-0007 addendum. **No MIDI parsing in the adapter.**
+- [ ] **Android MIDI plugin/backend — native side:** Kotlin `GodotPlugin` wrapping
+      `android.media.midi` (USB permission flow, hot-plug, BLE scan/pair/open, raw packets
+      + monotonic timestamps), Gradle build, device test with real keyboards; latency/jitter
+      measurement; compatibility list. Blocked on Android toolchain + hardware.
 - [ ] **Native OpenXR hand-tracking provider:** Godot 4.8 hand tracking
       (`XRNode3D`/skeleton/`XRHandModifier3D`) → `NormalizedHand` in piano-local space;
       derived confidence; both hands; tracking-loss behaviour verified.
@@ -85,7 +91,7 @@ results are recorded in `hardware-test-log.md`. No Phase 2 work closes without t
       (`docs/testing/SIMULATED_PARITY_BENCHMARK.md`). First run exposed hand-only defects
       (5 extras / F1 0.948 under a >grace tracking outage; 1 extra from black-key edge
       jitter) → fixed by ADR-0014 re-association guard + sticky key lock (unit tests +
-      benchmark regression now 0 extras / F1 1.000; 111 tests total).
+      benchmark regression now 0 extras / F1 1.000; 117 tests total).
 - [ ] Add capture/replay of real recordings (OpenXR hand frames + MIDI ground truth) into
       the same metric harness; establish the hardware MIDI ground-truth benchmark
       (calibration split / held-out pieces, metrics defined in `TECHNICAL_REQUIREMENTS.md`
