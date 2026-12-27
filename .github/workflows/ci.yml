@@ -45,7 +45,8 @@ jobs:
           "$GODOT_BIN" --version
 
       - name: Headless import
-        run: "$GODOT_BIN" --headless --xr-mode off --path . --import
+        run: |
+          "$GODOT_BIN" --headless --xr-mode off --path . --import
 
       - name: Unit tests (125 tests)
         run: ./scripts/test.sh
