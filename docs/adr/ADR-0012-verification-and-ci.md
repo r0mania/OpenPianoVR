@@ -26,7 +26,8 @@ repeatable evidence record.
      `hardware-test-log.md` with device, OS/SDK/firmware, build id/commit, Godot/plugin
      versions, procedure, actual result, logs, known issues. Everything not yet run is
      labelled **Not yet verified (no hardware attached)**.
-2. **CI:** `.forgejo/workflows/ci.yml` runs on push/PR: docs check, gdtoolkit format/lint,
+2. **CI:** `.forgejo/workflows/ci.yml` is the primary self-hostable workflow and
+   `.github/workflows/ci.yml` mirrors it on GitHub hosting; it runs on push/PR: docs check, gdtoolkit format/lint,
    official Godot 4.8-stable download, unit tests, smoke/self-test. It uses no paid
    services; Android build job is added once the Android/Gradle toolchain is integrated.
 3. **Evidence tags:** research docs distinguish `[Vendor]`, `[Engine]`, `[Community]` and

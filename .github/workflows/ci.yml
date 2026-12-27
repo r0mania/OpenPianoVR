@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_BIN: /opt/godot/Godot_v4.8-stable_linux.x86_64
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Docs and licence completeness check
+        run: python3 tools/check_docs.py
+
+      - name: Install gdtoolkit (format/lint, developer-only)
+        run: pip install "gdtoolkit==4.8.0"
+
+      - name: GDScript format check
+        run: gdformat --check src tests
+
+      - name: GDScript lint
+        run: gdlint src tests
+
+      - name: Install official Godot 4.8-stable (Linux x86_64, MIT)
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            --output /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          sudo mkdir -p /opt/godot
+          sudo unzip -q -o /tmp/godot.zip -d /opt/godot
+          chmod +x "$GODOT_BIN"
+          "$GODOT_BIN" --version
+
+      - name: Headless import
+        run: "$GODOT_BIN" --headless --xr-mode off --path . --import
+
+      - name: Unit tests (125 tests)
+        run: ./scripts/test.sh
+
+      - name: Scene smoke + end-to-end self-test
+        run: ./scripts/smoke.sh
+
+      - name: Simulation parity benchmark (MIDI vs hand contact, regression check)
+        run: ./scripts/benchmark.sh
+
+      # Android ARM64 export is added once the Android SDK/JDK/Gradle toolchain and
+      # vendor export presets are integrated (Phase 1). Vendor addon binaries are not
+      # committed to this repository (see docs/LICENSE_AUDIT.md).

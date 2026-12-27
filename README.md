@@ -124,6 +124,8 @@ scripts/           test.sh, smoke.sh, benchmark.sh
 tools/             check_docs.py (docs/compliance check), parity_benchmark.gd (simulation benchmark)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)
 docs/              Research, architecture, ADRs, interfaces, testing, agent reports
+.forgejo/          Primary self-hostable CI (Forgejo Actions)
+.github/           CI mirror for GitHub hosting (same checks)
 ```
 
 ## Documentation map

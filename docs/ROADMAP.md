@@ -18,7 +18,9 @@ Deliverables produced (all in `docs/`):
 - [x] Architecture & planning: `PROJECT_CHARTER.md`, `PRODUCT_REQUIREMENTS.md`,
       `TECHNICAL_REQUIREMENTS.md`, `ARCHITECTURE.md`, `SPATIAL_DESIGN.md`, `RISK_REGISTER.md`,
       `ROADMAP.md`, ADR-0001…ADR-0012, `interfaces/CORE_CONTRACTS.md`, testing plans.
-- [x] Git repository, development standards, CI workflow, licence, test harness.
+- [x] Git repository (public on GitHub: https://github.com/r0mania/OpenPianoVR), development
+      standards, CI workflows (`.forgejo/workflows/ci.yml` primary, `.github/workflows/ci.yml`
+      mirror), licence, test harness.
 - [x] Provisional Phase 0 thresholds established (in `PIANO_RECOGNITION_RESEARCH.md` and
       `TECHNICAL_REQUIREMENTS.md`; to be ratified after baseline measurements).
 - [x] Phase 0 report: `docs/agent-reports/PHASE_0_REPORT.md`.
