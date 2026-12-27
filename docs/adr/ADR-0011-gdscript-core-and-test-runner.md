@@ -35,7 +35,7 @@ external test addon (e.g. GUT).
 
 ## Consequences
 
-- Fast feedback: 117 unit tests run in ~0.45 s on the development host; the full suite plus
+- Fast feedback: 125 unit tests run in ~0.45 s on the development host; the full suite plus
   import takes a few seconds; no external test addon licence/maintenance risk.
 - GDScript dynamic typing pitfalls are mitigated by typed signatures and tests; type
   inference limits (e.g. cannot infer from `Dictionary.get`) require explicit annotations.

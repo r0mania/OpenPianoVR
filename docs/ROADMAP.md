@@ -37,7 +37,7 @@ play or mute headset audio, stay spatially stable.
 
 - [x] Core domain model, calibration engine + profile persistence, MIDI parser + input
       engine (hot-plug/reconnect/sustain/pitch bend/CC), hand-contact engine, sensor fusion,
-      gameplay judge, placeholder synth — 99 passing unit tests at that snapshot (117 now).
+      gameplay judge, placeholder synth — 99 passing unit tests at that snapshot (125 now).
 - [x] World-locked spatial prototype scene (`PianoWorldAnchor → PianoRoot → KeyboardGeometry,
       FallingNotes, HitZone`) with desktop preview, XR entry path, utility HUD.
 - [x] Scripted end-to-end self-test: MIDI simulation hits → hand-contact estimated hits →
@@ -46,6 +46,9 @@ play or mute headset audio, stay spatially stable.
 - [x] Phase 4 practice core groundwork: `PracticeSession`/`Metronome` (loop A/B, speed,
       metronome, hand-specific practice, pass stats) with 9 tests and prototype controls;
       practice UI/analytics and device playtests remain open.
+- [x] AudioEngine sound modes (virtual / physical-muted / hybrid), independent outputs,
+      mutes/gains, scheduled accompaniment and metronome cue (8 tests, ADR-0015); production
+      SoundFont/sampler playback, audio-input recognition and device latency tests remain open.
 - [x] Platform capability descriptors and provider contracts; docs/licence baseline.
 
 ### Remaining Phase 1 work (not yet done)
@@ -71,9 +74,14 @@ play or mute headset audio, stay spatially stable.
       editing, profile save/load/selection; verify 25/49/61/76/88-key layouts on device.
 - [ ] **On-device spatial stability:** execute the 10-step acceptance procedure in
       `SPATIAL_DESIGN.md` on all three headsets; log evidence.
-- [ ] **Audio engine v1:** replace placeholder gain structure with audited piano playback
-      (MIT TinySoundFont or audited samples; no unlicensed SoundFont); verify Mode 1
-      virtual / Mode 2 physical-muted on device; measure output latency.
+- [x] **AudioEngine sound modes (software-verified 2026-12-27, ADR-0015):** virtual piano /
+      physical-muted / hybrid; independent piano, accompaniment and click outputs with
+      gains + mutes (F8/F9); scheduled loop-aware hybrid accompaniment (prototype: RH main
+      on physical piano + LH bass in headset); metronome cue independent of mode/mutes;
+      recognition decoupled from output. 8 unit tests; prototype controls + self-test checks.
+- [ ] **Audio engine v1 (production playback):** replace placeholder synths with audited
+      piano playback (MIT TinySoundFont or audited samples; no unlicensed SoundFont);
+      verify sound modes and output latency on device.
 - [ ] **Hardware test log:** record actual results for every Phase 1 feature per device.
 
 **Exit gate:** real-device Phase 1 slice works on each claimed device: MIDI USB & BLE
@@ -91,7 +99,7 @@ results are recorded in `hardware-test-log.md`. No Phase 2 work closes without t
       (`docs/testing/SIMULATED_PARITY_BENCHMARK.md`). First run exposed hand-only defects
       (5 extras / F1 0.948 under a >grace tracking outage; 1 extra from black-key edge
       jitter) → fixed by ADR-0014 re-association guard + sticky key lock (unit tests +
-      benchmark regression now 0 extras / F1 1.000; 117 tests total).
+      benchmark regression now 0 extras / F1 1.000; 125 tests total).
 - [ ] Add capture/replay of real recordings (OpenXR hand frames + MIDI ground truth) into
       the same metric harness; establish the hardware MIDI ground-truth benchmark
       (calibration split / held-out pieces, metrics defined in `TECHNICAL_REQUIREMENTS.md`

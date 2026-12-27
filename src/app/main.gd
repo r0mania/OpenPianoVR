@@ -109,10 +109,11 @@ const DEMO_LOOP_START_US := 4000000
 const DEMO_LOOP_END_US := 8000000
 const SPEED_STEPS: Array[float] = [1.0, 0.75, 0.5, 0.25]
 const PRACTICE_HAND_STEPS: Array[int] = [0, OPVRTypes.HandId.LEFT, OPVRTypes.HandId.RIGHT]
-## Metronome click pitches sit above the 88-key range (A0=21..C8=108) so clicks never
-## collide with playable piano notes in the placeholder synth.
-const METRONOME_ACCENT_MIDI := 110
-const METRONOME_NORMAL_MIDI := 109
+const SOUND_MODE_CYCLE: Array[int] = [
+	OPVRTypes.SoundMode.VIRTUAL_PIANO,
+	OPVRTypes.SoundMode.PHYSICAL_PIANO,
+	OPVRTypes.SoundMode.HYBRID,
+]
 
 ## Scripted end-to-end self-test (run: godot --headless --xr-mode off --path . -- --selftest).
 ## Times are song-relative microseconds. It plays the opening notes through the
@@ -155,6 +156,8 @@ var _contact_engine: PianoContactRecognitionEngine = null
 var _fusion: SensorFusionEngine = null
 var _practice: PracticeSession = null
 var _gameplay: GameplayEngine = null
+var _audio_engine: AudioEngine = null
+## Alias to the placeholder piano synth inside _audio_engine (kept for accessors/tests).
 var _synth: PianoSynth = null
 
 var _audio_player: AudioStreamPlayer = null
@@ -168,7 +171,6 @@ var _xr_camera: XRCamera3D = null
 var _xr_active: bool = false
 
 var _input_mode: String = INPUT_MODE_MIDI
-var _sound_mode: int = OPVRTypes.SoundMode.VIRTUAL_PIANO
 var _practice_hand: int = 0
 var _loop_enabled: bool = false
 var _speed_index: int = 0
@@ -338,16 +340,25 @@ func _setup_timeline_and_engines() -> void:
 	_contact_engine.configure(_profile, _layout)
 
 	_fusion = SensorFusionEngine.new()
+	_audio_engine = AudioEngine.new(44100.0)
+	_synth = _audio_engine.piano_synth
 	_practice = PracticeSession.new()
 	_gameplay = _practice.gameplay
 	_configure_practice()
-	_synth = PianoSynth.new(44100.0)
+
+
+## In HYBRID sound mode the physical piano plays the right-hand main part while the
+## headset plays the left-hand accompaniment, so the judged section is right-hand only.
+func _effective_practice_hand() -> int:
+	if _audio_engine != null and _audio_engine.get_mode() == OPVRTypes.SoundMode.HYBRID:
+		return OPVRTypes.HandId.RIGHT
+	return _practice_hand
 
 
 func _practice_options() -> Dictionary:
 	return {
 		"fingering_mode": _gameplay.fingering_mode,
-		"practice_hand": _practice_hand,
+		"practice_hand": _effective_practice_hand(),
 		"loop_enabled": _loop_enabled,
 		"loop_start_us": DEMO_LOOP_START_US,
 		"loop_end_us": DEMO_LOOP_END_US,
@@ -358,14 +369,26 @@ func _practice_options() -> Dictionary:
 	}
 
 
-## Rebuilds the session section timeline (hand filter + loop slice) and updates the
-## falling-note cascade to show exactly the notes that will be judged.
+## Left-hand accompaniment for HYBRID mode (loop-sliced when looping).
+func _build_accompaniment_timeline() -> MusicalTimeline:
+	if _timeline == null:
+		return null
+	var left_hand: MusicalTimeline = _timeline.filter_by_hand(OPVRTypes.HandId.LEFT)
+	if _loop_enabled:
+		return left_hand.slice(DEMO_LOOP_START_US, DEMO_LOOP_END_US)
+	return left_hand
+
+
+## Rebuilds the session section timeline (hand filter + loop slice), updates the
+## falling-note cascade to show exactly the judged notes and refreshes accompaniment.
 func _configure_practice() -> void:
 	var errors: PackedStringArray = _practice.configure(_timeline, _practice_options())
 	if not errors.is_empty():
 		push_error("Practice configuration failed: %s" % "; ".join(errors))
 		return
 	_falling_notes.set_timeline(_practice.section_timeline, _layout)
+	if _audio_engine != null:
+		_audio_engine.set_accompaniment_timeline(_build_accompaniment_timeline())
 
 
 func _setup_audio() -> void:
@@ -423,7 +446,6 @@ func _start_song(start_song_us: int = -1) -> void:
 		if _audio_player != null
 		else null
 	)
-	_synth.all_notes_off()
 	_midi_engine.bind_backend(null)
 	_fusion.reset()
 	_hand_tracking.reset()
@@ -439,6 +461,7 @@ func _start_song(start_song_us: int = -1) -> void:
 	if not _practice.start(raw_us, start_song_us):
 		push_error("PracticeSession could not start (not configured).")
 	var song_now: int = _practice.get_current_song_time(raw_us)
+	_audio_engine.handle_clock_restart(song_now)
 	_falling_notes.update_time(song_now)
 	_update_hud(raw_us, song_now)
 
@@ -448,7 +471,8 @@ func _process(_delta: float) -> void:
 	var tick: Dictionary = _practice.tick(ticks_us)
 	var song_us: int = int(tick["song_time_us"])
 	if bool(tick["wrapped"]):
-		_handle_loop_wrap(int(tick["pass_index"]))
+		_handle_loop_wrap(int(tick["pass_index"]), song_us)
+	_audio_engine.sync_accompaniment(song_us)
 	var beats: Array = tick["beats"]
 	if not beats.is_empty():
 		_on_metronome_beats(beats)
@@ -469,12 +493,12 @@ func _process(_delta: float) -> void:
 	_update_hud(ticks_us, song_us)
 
 
-func _handle_loop_wrap(pass_index: int) -> void:
+func _handle_loop_wrap(pass_index: int, song_us: int) -> void:
 	# The session has already reset gameplay for the new pass. Release inputs and
 	# recognition/audio state so a held note cannot leak across the loop boundary.
 	_release_all_inputs()
 	_fusion.reset()
-	_synth.all_notes_off()
+	_audio_engine.handle_clock_restart(song_us)
 	_qwerty_down.clear()
 	_sim_presses.clear()
 	_active_highlights.clear()
@@ -487,9 +511,7 @@ func _on_metronome_beats(beats: Array) -> void:
 		if not (entry is Dictionary):
 			continue
 		var accent: bool = bool(entry["accent"])
-		var click_note: int = METRONOME_ACCENT_MIDI if accent else METRONOME_NORMAL_MIDI
-		_synth.note_on(click_note, 118 if accent else 82)
-		_synth.note_off(click_note)
+		_audio_engine.play_metronome_click(accent)
 		_last_beat_text = (
 			"beat %d%s" % [int(entry["beat_in_bar"]) + 1, " (accent)" if accent else ""]
 		)
@@ -544,6 +566,12 @@ func _on_key_pressed(code: int) -> void:
 			return
 		KEY_F7:
 			_toggle_metronome()
+			return
+		KEY_F8:
+			_toggle_piano_mute()
+			return
+		KEY_F9:
+			_toggle_accompaniment_mute()
 			return
 		KEY_ESCAPE:
 			_quit_game(0)
@@ -604,13 +632,42 @@ func _toggle_input_mode() -> void:
 	_update_hud(Time.get_ticks_usec(), _song_time_now())
 
 
+func _next_sound_mode(mode: int) -> int:
+	var index: int = SOUND_MODE_CYCLE.find(mode)
+	if index < 0:
+		return OPVRTypes.SoundMode.VIRTUAL_PIANO
+	return SOUND_MODE_CYCLE[(index + 1) % SOUND_MODE_CYCLE.size()]
+
+
+## Applies a sound mode. Switching into or out of HYBRID changes the judged section
+## (right-hand main part vs selected hands) and accompaniment schedule, so it restarts
+## the section; VIRTUAL <-> PHYSICAL only affects audio output and does not restart.
+func _set_sound_mode(mode: int) -> void:
+	if _audio_engine == null:
+		return
+	var was_hybrid: bool = _audio_engine.get_mode() == OPVRTypes.SoundMode.HYBRID
+	if not _audio_engine.set_mode(mode):
+		return
+	var is_hybrid: bool = mode == OPVRTypes.SoundMode.HYBRID
+	if was_hybrid != is_hybrid:
+		_configure_practice()
+		_start_song()
+	else:
+		_update_hud(Time.get_ticks_usec(), _song_time_now())
+
+
 func _toggle_sound_mode() -> void:
 	_release_all_inputs()
-	if _sound_mode == OPVRTypes.SoundMode.VIRTUAL_PIANO:
-		_sound_mode = OPVRTypes.SoundMode.PHYSICAL_PIANO
-		_synth.all_notes_off()
-	else:
-		_sound_mode = OPVRTypes.SoundMode.VIRTUAL_PIANO
+	_set_sound_mode(_next_sound_mode(_audio_engine.get_mode()))
+
+
+func _toggle_piano_mute() -> void:
+	_audio_engine.set_piano_muted(not _audio_engine.is_piano_muted())
+	_update_hud(Time.get_ticks_usec(), _song_time_now())
+
+
+func _toggle_accompaniment_mute() -> void:
+	_audio_engine.set_accompaniment_muted(not _audio_engine.is_accompaniment_muted())
 	_update_hud(Time.get_ticks_usec(), _song_time_now())
 
 
@@ -623,6 +680,11 @@ func _toggle_fingering_mode() -> void:
 
 
 func _cycle_practice_hand() -> void:
+	if _audio_engine.get_mode() == OPVRTypes.SoundMode.HYBRID:
+		# HYBRID fixes the judged main part to the right hand so the left hand can be
+		# played as headset accompaniment; leave HYBRID to choose other hand filters.
+		_update_hud(Time.get_ticks_usec(), _song_time_now())
+		return
 	_release_all_inputs()
 	var index: int = PRACTICE_HAND_STEPS.find(_practice_hand)
 	_practice_hand = PRACTICE_HAND_STEPS[(index + 1) % PRACTICE_HAND_STEPS.size()]
@@ -728,16 +790,11 @@ func _ingest_fused(events: Array[NoteDetection]) -> void:
 			OPVRTypes.NoteEventType.NOTE_ON:
 				_active_highlights[det.midi_note] = _highlight_color(det.hand_id)
 				_highlights_dirty = true
-				if _sound_mode == OPVRTypes.SoundMode.VIRTUAL_PIANO:
-					_synth.note_on(
-						det.midi_note,
-						det.velocity if det.velocity > 0 else OPVRTypes.DEFAULT_VELOCITY
-					)
+				_audio_engine.handle_detection(det)
 			OPVRTypes.NoteEventType.NOTE_OFF:
 				_active_highlights.erase(det.midi_note)
 				_highlights_dirty = true
-				if _sound_mode == OPVRTypes.SoundMode.VIRTUAL_PIANO:
-					_synth.note_off(det.midi_note)
+				_audio_engine.handle_detection(det)
 			OPVRTypes.NoteEventType.FINGER_ASSIGNED:
 				if det.has_finger() and _active_highlights.has(det.midi_note):
 					_active_highlights[det.midi_note] = _highlight_color(det.hand_id)
@@ -791,7 +848,7 @@ func _pump_audio() -> void:
 		if frames_available <= 0:
 			break
 		var chunk: int = mini(frames_available, 512)
-		var stereo: PackedVector2Array = _synth.render_stereo(chunk)
+		var stereo: PackedVector2Array = _audio_engine.render_stereo(chunk)
 		if not _audio_playback.push_buffer(stereo):
 			break
 		guard += 1
@@ -806,18 +863,28 @@ func _update_hud(_ticks_us: int, song_us: int) -> void:
 		if _input_mode == INPUT_MODE_MIDI
 		else "Hand contact simulation (estimated)"
 	)
-	var sound_text: String = (
-		"Virtual piano synth"
-		if _sound_mode == OPVRTypes.SoundMode.VIRTUAL_PIANO
-		else "Physical piano (headset muted)"
-	)
+	var sound_mode: int = _audio_engine.get_mode()
+	var sound_text: String = "Virtual piano synth"
+	if sound_mode == OPVRTypes.SoundMode.PHYSICAL_PIANO:
+		sound_text = "Physical piano (headset piano muted)"
+	elif sound_mode == OPVRTypes.SoundMode.HYBRID:
+		sound_text = "Hybrid (RH main on physical piano + LH accompaniment in headset)"
+	var mute_tags: Array[String] = []
+	if _audio_engine.is_piano_muted():
+		mute_tags.append("piano output MUTED")
+	if _audio_engine.is_accompaniment_muted():
+		mute_tags.append("accompaniment MUTED")
+	if not mute_tags.is_empty():
+		sound_text += " [" + ", ".join(mute_tags) + "]"
 	var fingering_text: String = (
 		"Free fingering"
 		if _gameplay.fingering_mode == OPVRTypes.FingeringMode.FREE
 		else "Finger guidance"
 	)
 	var hand_text: String = "both hands"
-	if _practice_hand == OPVRTypes.HandId.LEFT:
+	if sound_mode == OPVRTypes.SoundMode.HYBRID:
+		hand_text = "right hand (hybrid main; left hand = headset accompaniment)"
+	elif _practice_hand == OPVRTypes.HandId.LEFT:
 		hand_text = "left hand only"
 	elif _practice_hand == OPVRTypes.HandId.RIGHT:
 		hand_text = "right hand only"
@@ -908,8 +975,9 @@ func _update_hud(_ticks_us: int, song_us: int) -> void:
 					"Last: %s" % _last_judgement_text,
 					status_line,
 					"QWERTY notes: Z S X D C V G B H N J M (C3-B3)  /  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P (C4-E5)",
-					"Tab: input  |  F1: sound  |  F2: fingering  |  F3: practice hand  |  F4: loop A/B",
-					"F6: speed (1.0/0.75/0.5/0.25x)  |  F7: metronome  |  F5: restart  |  Esc: quit",
+					"Tab: input | F1: sound (virtual/physical-muted/hybrid) | F2: fingering | F3: practice hand",
+					"F4: loop A/B | F5: restart | F6: speed | F7: metronome | F8: mute piano | F9: mute accomp.",
+					"Esc: quit | F3 is ignored in HYBRID mode (main part fixed to right hand)",
 					LEAD_IN_TEXT,
 				]
 			)
@@ -963,6 +1031,10 @@ func get_fusion_engine() -> SensorFusionEngine:
 
 func get_synth() -> PianoSynth:
 	return _synth
+
+
+func get_audio_engine() -> AudioEngine:
+	return _audio_engine
 
 
 func is_xr_active() -> bool:
@@ -1078,13 +1150,14 @@ func _selftest_check_silent() -> void:
 		OPVRTypes.DetectionSource.HAND_CONTACT, OPVRTypes.DetectionStatus.ESTIMATED
 	)
 	_selftest_expect(
-		_sound_mode == OPVRTypes.SoundMode.PHYSICAL_PIANO,
+		_audio_engine.get_mode() == OPVRTypes.SoundMode.PHYSICAL_PIANO,
 		"should be in physical (muted) sound mode"
 	)
 	_selftest_expect(
 		hand_hits == 5, "muted phase: expected 5 estimated hand hits total, got %d" % hand_hits
 	)
-	_selftest_expect(not _synth.is_active(), "muted phase: synthesizer must stay silent")
+	_selftest_expect(not _synth.is_active(), "muted phase: piano synthesizer must stay silent")
+	_selftest_expect(not _audio_engine.is_active(), "muted phase: all audio outputs stay silent")
 	print(
 		(
 			"[SELFTEST] muted phase: hand_hits=%d synth_active=%s"
@@ -1163,8 +1236,54 @@ func _selftest_finish() -> void:
 	_selftest_expect(absf(_practice.speed - 1.0) < 0.0001, "F6 should cycle back to 1.0x speed")
 	_toggle_metronome()
 	_selftest_expect(not _metronome_enabled, "F7 should disable the metronome again")
+	# Sound modes: HYBRID fixes the judged main part to the right hand and schedules
+	# the left-hand accompaniment in the headset.
+	_set_sound_mode(OPVRTypes.SoundMode.HYBRID)
+	_selftest_expect(
+		_audio_engine.get_mode() == OPVRTypes.SoundMode.HYBRID, "HYBRID mode should be active"
+	)
+	_selftest_expect(
+		_practice.section_timeline.note_count() == 16,
+		(
+			"HYBRID should judge the 16 right-hand melody notes, got %d"
+			% _practice.section_timeline.note_count()
+		)
+	)
+	var accompaniment: MusicalTimeline = _audio_engine.get_accompaniment_timeline()
+	_selftest_expect(
+		accompaniment != null and accompaniment.note_count() == 8,
+		"HYBRID accompaniment should hold the 8 left-hand bass notes"
+	)
+	_selftest_expect(not _synth.is_active(), "HYBRID must not synthesize physical-piano notes")
+	# Leaving hybrid restores both hands and stops accompaniment.
+	_set_sound_mode(OPVRTypes.SoundMode.VIRTUAL_PIANO)
+	_selftest_expect(
+		_audio_engine.get_mode() == OPVRTypes.SoundMode.VIRTUAL_PIANO,
+		"VIRTUAL mode should be active"
+	)
+	_selftest_expect(
+		_practice.section_timeline.note_count() == _timeline.note_count(),
+		"leaving HYBRID should restore all 24 notes"
+	)
+	_selftest_expect(
+		not _audio_engine.accompaniment_synth.is_active(),
+		"leaving HYBRID should stop accompaniment"
+	)
+	# F8/F9 independent output mutes.
+	_toggle_piano_mute()
+	_selftest_expect(_audio_engine.is_piano_muted(), "F8 should mute piano output")
+	_toggle_piano_mute()
+	_selftest_expect(not _audio_engine.is_piano_muted(), "F8 should unmute piano output")
+	_toggle_accompaniment_mute()
+	_selftest_expect(_audio_engine.is_accompaniment_muted(), "F9 should mute accompaniment output")
+	_toggle_accompaniment_mute()
+	_selftest_expect(
+		not _audio_engine.is_accompaniment_muted(), "F9 should unmute accompaniment output"
+	)
 	if _selftest_failures.is_empty():
-		print("[SELFTEST] PASS: MIDI, hand-contact and muted pipelines verified end-to-end.")
+		print(
+			"[SELFTEST] PASS: MIDI, hand-contact, muted, practice and sound-mode pipelines verified end-to-end."
+		)
 		_quit_game(0)
 	else:
 		print("[SELFTEST] FAILED with %d issue(s)." % _selftest_failures.size())

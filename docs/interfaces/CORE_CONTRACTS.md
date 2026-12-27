@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline (Phase 0/1); code-verified by 117 tests |
+| Status | Baseline (Phase 0/1); code-verified by 125 tests |
 | Date | 2026-12-26 |
 | Scope | Interfaces shared between providers, recognition, fusion, gameplay, audio, spatial views |
 | Change rule | Interface changes require tests + updated doc + (if architectural) ADR |
@@ -401,10 +401,33 @@ empty when disabled, when `to <= from`, or for negative indices).
   `decay_rate_for_note(midi)`, `get_table_sample(phase)`, `set_sample_rate`.
   Sustain: key-up while pedal down holds voice; pedal up releases voices whose keys are up
   only. Polyphony cap steals quietest releasing voice, else oldest.
-- **AudioEngine contract (future, ADR-0008):** independent `AudioOutputEngine` (modes:
-  virtual piano, physical muted, hybrid accompaniment with per-track volume/mute) and
-  `AudioInputEngine` (optional recognition; never coupled to output mute). SoundFont/sample
-  assets require licence manifest.
+- **`AudioEngine`** (`src/core/audio/audio_engine.gd`, ADR-0008/ADR-0015) — implemented
+  output policy/mixer over three placeholder `PianoSynth` instances:
+  - Fields: `piano_synth`, `accompaniment_synth`, `click_synth`; gains `piano_gain=1.0`,
+    `accompaniment_gain=0.8`, `click_gain=0.7`, `master_gain=1.0`; constants
+    `CLICK_ACCENT_MIDI=110`, `CLICK_NORMAL_MIDI=109`, `CLICK_ACCENT_VELOCITY=118`,
+    `CLICK_NORMAL_VELOCITY=82`, `DEFAULT_ACCOMPANIMENT_VELOCITY=72`.
+  - Mode/mix API: `get_mode()`, `set_mode(mode) -> bool` (VIRTUAL/PHYSICAL/HYBRID; invalid
+    → false; leaving VIRTUAL cancels piano voices; leaving HYBRID stops accompaniment),
+    `is_piano_muted()`, `set_piano_muted(muted)`, `is_accompaniment_muted()`,
+    `set_accompaniment_muted(muted)` (muting cancels that output's sounding voices).
+  - Player events: `handle_detection(det)` (NOTE_ON: UNCERTAIN/INVALID ignored; ESTIMATED/
+    CONFIRMED trigger in VIRTUAL only; velocity 0 → default; NOTE_OFF forwards;
+    FINGER_ASSIGNED ignored), `handle_note_on(midi, velocity)`, `handle_note_off(midi)`.
+  - Hybrid accompaniment: `set_accompaniment_timeline(timeline)`,
+    `get_accompaniment_timeline()`, `handle_clock_restart(song_time_us)` (silences all
+    outputs; in HYBRID begins schedule, skipping notes starting before `song_time_us`,
+    including a note starting exactly at it), `sync_accompaniment(song_time_us)` (releases
+    notes with end ≤ time, triggers notes with start ≤ time; re-anchors if time goes
+    backwards; advances cursor silently while muted), `get_accompaniment_active() ->
+    Array[int]`.
+  - Cues/rendering: `play_metronome_click(accent)` (audible in all modes regardless of
+    piano/accompaniment mutes), `panic()`, `is_active()` (audible voices under current
+    gates), `render_stereo(frames) -> PackedVector2Array` (mix gated synths × gains ×
+    master, clamped to [−1, 1]).
+  - **Still future (ADR-0008):** production SoundFont/sampler backend behind the same
+    output policy; optional `AudioInputEngine` for recognition, never coupled to output
+    mute; per-track hybrid controls beyond piano/accompaniment.
 
 ## 11. Platform and spatial contracts
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active baseline |
 | Date | 2026-12-26 |
-| Automated suites | 117 unit tests (12 files) + scene smoke + scripted end-to-end self-test |
+| Automated suites | 125 unit tests (13 files) + scene smoke + scripted end-to-end self-test |
 | Hardware status | **Not yet verified (no hardware attached)** |
 
 ## 1. Verification levels
@@ -12,7 +12,7 @@
 | Level | What | Command | Runs where | Status |
 |---|---|---|---|---|
 | L0 Static | Godot import/parse, `gdformat --check`, `gdlint`, docs/licence completeness | `make lint docs-check` + `godot --import` | Local + CI | Passing locally (`gdtoolkit 4.8.0`) |
-| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **117/117 passing** |
+| L1 Unit | Pure GDScript engines via dependency-free runner | `./scripts/test.sh` / `make test` | Headless Linux (no XR runtime) | **125/125 passing** |
 | L2 App simulation | Scene boots 30 frames headless; scripted end-to-end flow (`-- --selftest`) incl. practice controls | `./scripts/smoke.sh` / `make smoke` | Headless Linux | **Passing** |
 | L2b Simulation benchmark | 46-note score through MIDI, synthetic hand contact (clean/noisy/stress) and combined fusion; metrics + threshold check | `./scripts/benchmark.sh` / `make benchmark` | Headless Linux | **Passing** (simulation only; see `SIMULATED_PARITY_BENCHMARK.md`) |
 | L3 Hardware | Real headset/keyboard/audio tests per `HARDWARE_TEST_PLAN.md` | Manual procedures | Quest 3 / PICO 4 / PICO 4 Ultra + MIDI keyboards | **Not executed** |
@@ -36,7 +36,7 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the offici
 - `tests/helpers/mock_midi_backend.gd` simulates devices, hot-plug/unplug, open failures,
   raw packet injection; `tests/test_contact_engine.gd` synthesises piano-local fingertips.
 
-## 3. Suite map (117 tests)
+## 3. Suite map (125 tests)
 
 | Suite | Tests | Covers |
 |---|---|---|
@@ -51,6 +51,7 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the offici
 | `test_gameplay.gd` | 14 | timing boundaries, misses at boundary once-only, extra notes + nearest pending, free fingering, guidance correct/wrong/unknown, provisional upgrade in place, accept_estimated off / uncertain ignored, FINGER_ASSIGNED updates, combo order, missed note not revived, no finger on miss, mode switch recomputation, window clamping, reset/setup |
 | `test_practice.gd` | 9 | metronome grid/accents/ranges/origin/clamping; timeline filter_by_hand and slice boundaries (no source mutation, renumbered ids); session option validation; speed/pause/resume/offset clock; finish rules (tail, pending notes, empty section, once-only signal); loop wrap beats/pass stats/gameplay reset/multi-wrap; hand-filtered practice + fingering switching; speed+loop+metronome toggles and restart |
 | `test_piano_synth.gd` | 8 | silence, bounded audio + stereo, pitch autocorrelation (A4/A5), natural decay, note-off release/free, sustain pedal key-up behaviour, velocity 0/invalid notes, polyphony cap/no clipping/wavetable wrap |
+| `test_audio_engine.gd` | 8 | virtual mode player notes + UNCERTAIN/INVALID filtering; physical mode cancels voices and never synthesizes; hybrid schedules accompaniment, skips player notes, loop restart; restart skip/backwards time/empty timelines; accompaniment mute advances without bursts; independent piano/accompaniment/master gains + piano mute; metronome click independent of mode/mutes; mode switching, panic and mix clamping |
 | `test_platform.gd` | 3 | Meta/Quest 3 descriptor, PICO 4 vs PICO 4 Ultra never inferred (camera/depth differ), generic OpenXR conservatism, status vocabulary, `app_verified_on_device=false` |
 
 ## 4. Requirements → tests traceability (selected)
@@ -66,6 +67,7 @@ CI (`.forgejo/workflows/ci.yml`) runs L0–L2b on every push/PR using the offici
 | REC-03/04/05 | `test_sensor_fusion.gd`, self-test MIDI+hand phases | Pending (real source timing) |
 | GAME-01/02/03/07/08, FING-02/03/04 | `test_gameplay.gd`, self-test scoring checks | Playtest pending |
 | GAME-04 (practice core: loop, speed, metronome, hand practice) | `test_practice.gd` (9 tests), self-test practice-control checks (F3/F4/F6/F7) | UI/device playtest pending |
+| AUD-01/02/03/04 (sound modes, independent outputs/mutes, recognition independence) | `test_audio_engine.gd` (8 tests), self-test muted/HYBRID/F8/F9 checks | Pending (device audio, latency, real playback engine) |
 | AUD-02/AUD-04 (mute independence) | self-test muted phase (`synth_active=false`, hits continue) | Pending (device audio) |
 | SPA-01/02/03 (invariants) | code-enforced anchor invariants; scene smoke | Pending (10-step spatial test) |
 | SYS-01/05 (honest descriptors) | `test_platform.gd` | Pending |
@@ -89,7 +91,10 @@ song clock starting at 3.7 s and executes 20 scheduled steps:
    judgements cleared, all notes pending, fingering mode preserved; then exercises practice
    controls: metronome toggle (F7), loop A/B (F4 → 12 notes in 4.0–8.0 s), practice hand
    cycle (F3: left → 4 notes, right → 8 notes, both), loop off (24 notes), speed cycle
-   (F6: 0.75x → back to 1.0x), metronome off. Prints `[SELFTEST] PASS`.
+   (F6: 0.75x → back to 1.0x), metronome off; then sound modes: HYBRID judges 16
+   right-hand notes with 8 left-hand accompaniment notes and no piano synthesis, leaving
+   HYBRID restores 24 notes and stops accompaniment, F8/F9 piano/accompaniment mutes toggle
+   independently. Prints `[SELFTEST] PASS`.
 
 This caught a real bug during development (control keys R/P/G colliding with the two-row
 piano key mapping → F4 restarted the song); controls moved to F1/F2/F5 and the case is now

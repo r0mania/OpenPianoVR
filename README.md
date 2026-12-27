@@ -31,7 +31,8 @@ for precision, but is never required.
 | Gameplay judge: timing windows, Free/Guidance fingering, combo, accuracy, provisional→confirmed upgrades | Implemented, unit-tested | `src/core/gameplay/` |
 | Practice core: hand filter, section slicing, loop A/B with per-pass resets/stats, speed 0.25–2.0x preserving position, pause/resume, stateless metronome grid, finish rules | Implemented, unit-tested; wired into the prototype | `src/core/practice/`, `src/core/gameplay/musical_timeline.gd` |
 | Simulation parity benchmark: 46-note score through MIDI, synthetic hand contact (clean/noisy/stress) and combined fusion; metrics F1@50 ms, timing, finger top-1, chords, extras | Implemented, deterministic regression check (**simulation only, not hardware validation**) | `tools/parity_benchmark.gd`, `docs/testing/SIMULATED_PARITY_BENCHMARK.md` |
-| Placeholder piano synth (polyphonic wavetable, sustain pedal, audio pump, metronome clicks) | Implemented, unit-tested (DSP only) | `src/core/audio/piano_synth.gd` |
+| Placeholder piano synth (polyphonic wavetable, sustain pedal, audio pump) | Implemented, unit-tested (DSP only) | `src/core/audio/piano_synth.gd` |
+| `AudioEngine` sound modes: Virtual (headset synth), Physical-muted (no headset duplication), Hybrid (RH physical main + LH accompaniment in headset); independent piano/accompaniment/click outputs, gains + F8/F9 mutes, scheduled loop-aware accompaniment, metronome clicks independent of mode/mutes | Implemented, unit-tested; wired into the prototype | `src/core/audio/audio_engine.gd` |
 | Spatial prototype: world-locked `PianoWorldAnchor` → `PianoRoot` → keys, falling notes, hit zone; desktop preview + OpenXR entry | Implemented, scene smoke + scripted end-to-end self-test | `src/spatial/`, `src/app/`, `scenes/main.tscn` |
 | Platform capability descriptors (Generic OpenXR, Meta Quest 3, PICO 4, PICO 4 Ultra) | Implemented as descriptors only | `src/platform/` |
 | Research: hand tracking, CV, piano recognition, MIDI, audio, platforms, licensing | Complete (2026-12-26), sources cited | `docs/` |
@@ -47,7 +48,7 @@ No paid tools or services are required.
 godot --path . --xr-mode off
 # or simply `godot --path .` (if no OpenXR runtime is present Godot falls back to desktop)
 
-# Run the unit tests (117 tests, dependency-free runner)
+# Run the unit tests (125 tests, dependency-free runner)
 GODOT_BIN=/path/to/godot ./scripts/test.sh
 
 # Scene smoke test + scripted end-to-end self-test (MIDI sim -> hand contact -> muted -> practice controls)
@@ -67,9 +68,10 @@ The project also has a `Makefile`: `make test`, `make smoke`, `make benchmark`,
 | `Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P` | Upper octave C4–E5 |
 | `Z S X D C V G B H N J M` | Lower octave C3–B3 |
 | `Tab` | Toggle input mode: **MIDI simulation** (raw MIDI bytes → parser) / **Hand-contact simulation** (estimated fingertip trajectories → contact engine) |
-| `F1` | Toggle sound mode: virtual piano synth / physical piano (headset muted, recognition continues; metronome clicks remain audible as a practice cue) |
+| `F1` | Cycle sound mode: **Virtual** (headset synth) → **Physical** (headset piano muted, recognition continues) → **Hybrid** (physical piano plays the right-hand melody; headset plays the left-hand bass accompaniment). Metronome clicks remain audible in every mode as a practice cue. |
 | `F2` | Toggle fingering mode: Free / Guidance |
-| `F3` | Cycle practice hand: both → left only → right only (rebuilds and restarts the practice section) |
+| `F3` | Cycle practice hand: both → left only → right only (rebuilds and restarts the practice section; ignored in Hybrid mode, where the main part is fixed to the right hand) |
+| `F8` / `F9` | Mute/unmute piano output / accompaniment output independently (shown in HUD) |
 | `F4` | Toggle loop A/B over bars 1–2 (4.0–8.0 s at 120 BPM; pass counter shown; restarts) |
 | `F5` | Restart the demo / current practice section |
 | `F6` | Cycle speed live: 1.0 → 0.75 → 0.5 → 0.25 → 1.0 (song position preserved) |
@@ -117,7 +119,7 @@ src/spatial/       PianoWorldAnchor, PianoKeyboardView, FallingNotesView
 src/platform/      PlatformCapabilities, PlatformProvider, Generic/Meta/PicoXRProvider, AndroidMidiBackend
 src/app/           main.gd (prototype scene logic), demo_score.gd
 scenes/main.tscn   Main scene (root node + script; built procedurally in _ready)
-tests/             Dependency-free GDScript test runner + 12 suites (117 tests)
+tests/             Dependency-free GDScript test runner + 13 suites (125 tests)
 scripts/           test.sh, smoke.sh, benchmark.sh
 tools/             check_docs.py (docs/compliance check), parity_benchmark.gd (simulation benchmark)
 .forgejo/          Self-hostable CI workflow (Forgejo Actions)

@@ -5,7 +5,7 @@
 | Status | Approved baseline (Phase 0/1), implementation status annotated |
 | Date | 2026-12-26 |
 | Authority | Principal Architect; changes require ADR (`docs/adr/`) |
-| Code baseline | 117 headless tests + scene smoke + scripted end-to-end self-test + simulation parity benchmark passing |
+| Code baseline | 125 headless tests + scene smoke + scripted end-to-end self-test + simulation parity benchmark passing |
 
 ## 1. Architectural goals
 
@@ -83,11 +83,11 @@ src/core/           pure GDScript engines (RefCounted) — no scene-tree/vendor 
 | Fusion | `recognition/sensor_fusion_engine.gd` | Combine sources, correlate MIDI/finger, confirm multi-source, dedupe | Implemented |
 | Gameplay | `gameplay/score_note.gd`, `musical_timeline.gd`, `judgement_record.gd`, `gameplay_engine.gd` | Timeline (hand filter/slice), judging, fingering modes, scoring stats | Implemented (core) |
 | Practice | `practice/practice_session.gd`, `practice/metronome.gd` | Section selection, speed/pause clock, loop A/B resets + pass stats, hand-specific practice, metronome grid | Implemented (core + prototype controls); UI/analytics pending |
-| Audio | `audio/piano_synth.gd` | Placeholder polyphonic wavetable synth | Implemented (placeholder); production engine pending |
+| Audio | `audio/piano_synth.gd`, `audio/audio_engine.gd` | Placeholder polyphonic wavetable synth; AudioEngine sound modes (virtual / physical-muted / hybrid), independent piano/accompaniment/click outputs, gains/mutes, hybrid accompaniment scheduler, metronome cue, stereo mix | Implemented with placeholder synths; SoundFont/sampler backend and audio-input recognition pending |
 | Platform | `platform/platform_capabilities.gd`, `platform_provider.gd`, `generic_openxr_provider.gd`, `meta_xr_provider.gd`, `pico_xr_provider.gd`, `android_midi_backend.gd` | Capability descriptors mirroring the matrix; Android MIDI backend adapter (bridge protocol + fake-bridge tests) | Descriptors only for XR; Android MIDI GDScript adapter implemented, Kotlin plugin pending |
 | Spatial | `spatial/piano_world_anchor.gd`, `piano_keyboard_view.gd`, `falling_notes_view.gd` | World anchor, procedural keyboard, note cascade | Implemented (prototype) |
 | App | `app/main.gd`, `app/demo_score.gd` | Scene bootstrap, XR entry, desktop QWERTY simulation, HUD, audio pump, selftest | Implemented (prototype) |
-| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 12 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 117 tests passing |
+| Tests | `tests/run_tests.gd`, `tests/support/test_case.gd`, 13 `test_*.gd`, `tests/helpers/mock_midi_backend.gd` | Dependency-free runner, mocks, asserts | 125 tests passing |
 
 Not yet implemented (interfaces/designs exist or are referenced): native OpenXR hand
 provider, Android MIDI plugin/backend, calibration wizard UI, camera/visual pipeline,
